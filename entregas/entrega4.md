@@ -1,6 +1,6 @@
 # Mansão Assombrada 3D — Texturas e Materiais (Entrega 04)
 
-## Relatório de evolução (Entrega 02 → Entrega 04)
+## Relatório de evolução (Entrega 03 → Entrega 04)
 
 Na entrega anterior o cenário já usava texturas procedurais (Canvas 2D), mas havia três lacunas em relação a esta etapa:
 
@@ -138,7 +138,7 @@ Capturas: [`05_grade_uv_geral.png`](../capturas/entrega4/05_grade_uv_geral.png),
 
 ## 3. Integração com a iluminação
 
-**Luzes mantidas.** As 5 luzes da Entrega 02 continuam, com as mesmas teclas **1–5**: ambiente, lustre, arandelas, lanterna e fantasmas.
+**Luzes mantidas.** As 5 luzes da Entrega 03 continuam, com as mesmas teclas **1–5**: ambiente, lustre, arandelas, lanterna e fantasmas.
 
 **Materiais PBR.** No `MeshStandardMaterial`, a textura entra como **albedo** (`map`) e é multiplicada pela iluminação calculada para cada luz: difusa + especular, com `roughness` e `metalness` por material. Uma mesma imagem aparece, portanto, diferente sob cada fonte:
 
