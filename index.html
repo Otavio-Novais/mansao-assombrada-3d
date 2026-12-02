@@ -35,6 +35,15 @@
     #luzes .on { color: #9cff9c; } #luzes .off { color: #ff7a7a; }
     #painel { display: none; top: 118px; right: 12px; max-height: 60vh; overflow: auto; font-size: 11px; font-family: Consolas, monospace; }
     #painel.visivel { display: block; }
+    #matrizes { display: none; top: 84px; left: 12px; font-size: 12px; font-family: Consolas, monospace; }
+    #matrizes.visivel { display: block; }
+    #matrizes b, #matrizes th { color: #f2d995; }
+    #matrizes .lado { display: flex; gap: 18px; margin: 6px 0; }
+    #matrizes pre { margin: 2px 0 0; font-size: 12px; min-width: 37ch; }
+    #matrizes i { color: #b9a57c; }
+    #matrizes .ok { color: #9cff9c; } #matrizes .erro { color: #ff7a7a; }
+    #matrizes table { border-collapse: collapse; margin-top: 6px; }
+    #matrizes th, #matrizes td { padding: 1px 8px 1px 0; text-align: left; white-space: nowrap; }
     #painel table { border-collapse: collapse; }
     #painel th, #painel td { padding: 1px 6px; text-align: right; white-space: pre; }
     #painel th { color: #f2d995; border-bottom: 1px solid #7a5a2a; }
@@ -86,7 +95,7 @@
     #tela table.placar tr.total td { font-size: 20px; color: #f2d995; border-bottom: none; }
     #tela .recorde { color: #f2d995; } #tela .acao { margin-top: 14px; font-size: 16px; animation: respira 1.6s ease-in-out infinite; }
     @keyframes respira { 50% { opacity: 0.45; } }
-    body.sem-paineis #status, body.sem-paineis #luzes, body.sem-paineis #controles, body.sem-paineis #titulo { display: none; }
+    body.sem-paineis #status, body.sem-paineis #luzes, body.sem-paineis #matrizes, body.sem-paineis #controles, body.sem-paineis #titulo { display: none; }
     .x { color: #ff5555; } .y { color: #55ff55; } .z { color: #5599ff; }
   </style>
   <!-- Three.js r186 via CDN (módulos ES) -->
@@ -144,17 +153,19 @@
       Direção: 0° = Leste (+X), 90° = Norte (+Y), sentido anti-horário</div>
   </div>
 
+  <div id="matrizes" class="caixa"></div>
+
   <div id="controles" class="caixa">
     <div class="atalhos">
       <b>W A S D</b><span>mover</span>               <b>Mouse · Q E</b><span>mirar</span>
       <b>Clique · Espaço</b><span>aspirador</span>   <b>Shift</b><span>esquiva</span>
       <b>Enter</b><span>começar / reiniciar</span>   <b>Esc</b><span>pausa</span>
-      <b>B</b><span>modo Sandbox</span>              <b>M</b><span>som</span>
+      <b>B</b><span>modo Sandbox</span>              <b>N</b><span>som</span>
       <b>C</b><span>trocar câmera</span>             <b>P</b><span>FOV 60 / 100 / 30°</span>
       <b>1–5</b><span>ligar/desligar luzes</span>    <b>H</b><span>eixos, grade e colisores</span>
       <b>U</b><span>grade UV</span>                  <b>R</b><span>relevo</span>
       <b>X</b><span>exportar texturas</span>         <b>I</b><span>ocultar painéis</span>
-      <b>O</b><span>projeção ortográfica</span>
+      <b>O</b><span>projeção ortográfica</span>   <b>M</b><span>matrizes de projeção</span>
     </div>
     <div class="nota"><b>Topo e livre:</b> W A S D seguem a tela, a mira segue o cursor · <b>livre:</b> botão direito gira, roda = zoom</div>
     <div class="nota"><b>Sandbox:</b> J chama o Chefe · F congela os fantasmas · Backspace (na pausa) volta ao menu</div>

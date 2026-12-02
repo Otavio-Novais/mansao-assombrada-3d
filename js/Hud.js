@@ -100,7 +100,7 @@ export class Hud {
               <tr><td>Clique · Espaço</td><td>aspirador</td></tr>
               <tr><td>Shift</td><td>esquiva</td></tr>
               <tr><td>Esc</td><td>pausa (Backspace na pausa: menu)</td></tr>
-              <tr><td>M</td><td>som on/off</td></tr>
+              <tr><td>N</td><td>som on/off</td></tr>
               <tr><td>I</td><td>painéis técnicos</td></tr>
             </table>
             <h3>Pontuação</h3>

@@ -47,7 +47,7 @@ Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
 | B | **modo Sandbox** (do menu, da pausa ou do fim): sem cronômetro, sem perder vida e sem fim de jogo; fantasmas capturados voltam aos quadros |
 | J / F (Sandbox) | chama o Fantasma Chefe / congela o movimento dos fantasmas |
 | Backspace (pausa ou fim) | volta ao menu |
-| M | liga/desliga o som |
+| N | liga/desliga o som |
 | I | oculta/mostra os painéis técnicos (bom para gravar o vídeo) |
 
 **Inspeção técnica (entregas anteriores)**
@@ -57,6 +57,7 @@ Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
 | C | alterna câmera: 3ª pessoa → vista do topo → livre (órbita) |
 | P | alterna o FOV da câmera: 60° / 100° / 30° |
 | O | alterna a projeção entre perspectiva e ortográfica (mesmo tamanho no ponto para onde a câmera olha) |
+| M | painel das matrizes de projeção: a do Three.js, a calculada à mão em `js/projecao.js`, a maior diferença entre elas e a altura na tela de duas colunas |
 | 1 – 5 | liga/desliga cada grupo de luz (ver [Iluminação](#iluminação)) |
 | H | grade de 1 m, eixos (X vermelho = Leste, Y verde = Norte, Z azul = altura), colisores e tabela de posição/direção/escala no sistema do mapa |
 | U | grade UV: mostra as coordenadas de textura de todas as superfícies |

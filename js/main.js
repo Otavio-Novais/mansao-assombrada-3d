@@ -11,6 +11,7 @@ import { Jogo } from './Jogo.js';
 import { paraMapa, doMapa, anguloNoMapa, pontoCardeal } from './coordenadas.js';
 import { Hud } from './Hud.js';
 import { Som } from './Som.js';
+import { matrizPerspectiva, matrizOrtografica, alturaNaTela } from './projecao.js';
 
 // ------------------------------------------------------------- renderizador
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -264,6 +265,61 @@ function atualizarPainel() {
   document.getElementById('painel-corpo').innerHTML = linhas.join('');
 }
 
+// ------------------------------------------- painel das matrizes de projeção (M)
+// Mostra a projectionMatrix da câmera ativa calculada pelo Three.js ao lado da
+// calculada à mão em projecao.js, a maior diferença entre elas e a altura na tela
+// de duas colunas de 6 m (uma perto e uma longe). Na perspectiva as alturas
+// mudam com a distância; na ortográfica ficam iguais.
+const painelMatrizes = document.getElementById('matrizes');
+const COLUNAS_TESTE = [
+  { nome: 'Coluna (−6, 6)', base: new THREE.Vector3(-6, 0, -6), topo: new THREE.Vector3(-6, 6, -6) },   // mapa (−6, 6)
+  { nome: 'Coluna (6, −6)', base: new THREE.Vector3(6, 0, 6), topo: new THREE.Vector3(6, 6, 6) },       // mapa (6, −6)
+];
+const ndcBase = new THREE.Vector3(), ndcTopo = new THREE.Vector3();
+function linhasDaMatriz(m) {   // elements é guardado por COLUNA: a linha r é e[r], e[r+4], e[r+8], e[r+12]
+  const e = m.elements;
+  return [0, 1, 2, 3].map((r) => [e[r], e[r + 4], e[r + 8], e[r + 12]]
+    .map((v) => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(4).padStart(9, ' ')).join('')).join('\n');
+}
+function chamar(fn) {   // erro dentro do código à mão aparece no painel, não derruba o jogo
+  try { return { valor: fn() }; } catch (e) { return { erro: e.message }; }
+}
+function atualizarMatrizes() {
+  const persp = camAtiva === camera;
+  const ref = camAtiva.projectionMatrix;
+  const mao = chamar(() => persp
+    ? matrizPerspectiva(camera.fov, camera.aspect, camera.near, camera.far)
+    : matrizOrtografica(camOrto.left, camOrto.right, camOrto.top, camOrto.bottom, camOrto.near, camOrto.far));
+  const nomeFn = persp ? 'matrizPerspectiva' : 'matrizOrtografica';
+  let suaTxt, difTxt;
+  if (mao.erro) { suaTxt = `erro em ${nomeFn}:\n${mao.erro}`; difTxt = '—'; }
+  else if (!(mao.valor instanceof THREE.Matrix4)) { suaTxt = `falta implementar\n${nomeFn}\nem js/projecao.js`; difTxt = '—'; }
+  else {
+    suaTxt = linhasDaMatriz(mao.valor);
+    const dif = Math.max(...ref.elements.map((v, i) => Math.abs(v - mao.valor.elements[i])));
+    difTxt = `<span class="${dif <= 1e-6 ? 'ok' : 'erro'}">${dif.toExponential(1)} ${dif <= 1e-6 ? '✓ iguais' : '✗ diferentes'}</span>`;
+  }
+  const alturaPx = renderer.domElement.clientHeight;
+  const alturas = COLUNAS_TESTE.map((c) => {
+    ndcBase.copy(c.base).project(camAtiva); ndcTopo.copy(c.topo).project(camAtiva);
+    const fora = [ndcBase, ndcTopo].some((v) => Math.abs(v.z) > 1);
+    const ref3 = fora ? 'fora da vista' : `${(Math.abs(ndcTopo.y - ndcBase.y) / 2 * alturaPx).toFixed(0)} px`;
+    const sua = chamar(() => alturaNaTela(c.base, c.topo, camAtiva, alturaPx));
+    const suaH = sua.erro ? 'erro: ' + sua.erro : typeof sua.valor === 'number' ? `${sua.valor.toFixed(0)} px` : 'falta implementar';
+    const d = camAtiva.position.distanceTo(c.base).toFixed(1);
+    return `<tr><td>${c.nome}</td><td>${d} m</td><td>${ref3}</td><td>${suaH}</td></tr>`;
+  });
+  painelMatrizes.innerHTML = `
+    <b>Matriz de projeção</b> · ${persp ? `perspectiva ${camera.fov}°` : 'ortográfica'}
+    <div class="lado"><div><i>Three.js</i><pre>${linhasDaMatriz(ref)}</pre></div><div><i>projecao.js</i><pre>${suaTxt}</pre></div></div>
+    Maior diferença: ${difTxt}
+    <table><tr><th>Altura na tela</th><th>dist.</th><th>Three.js</th><th>projecao.js</th></tr>${alturas.join('')}</table>`;
+}
+function alternarMatrizes() {
+  painelMatrizes.classList.toggle('visivel');
+  if (painelMatrizes.classList.contains('visivel')) atualizarMatrizes();
+}
+
 // ---------------------------------------------- texturas: grade UV e exportação
 // U: troca as texturas de cor pela grade UV (mostra as coordenadas de textura).
 // R: liga/desliga os mapas de relevo (bump) para comparar o efeito da luz.
@@ -310,7 +366,8 @@ addEventListener('keydown', (e) => {
   // (o Esc que solta a trava do mouse já pausou via pointerlockchange: não despausar em seguida)
   if (e.code === 'Escape' && !(jogo.estado === 'pausa' && performance.now() - jogo.pausadoEm < 400)) jogo.alternarPausa();
   if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pedidoEsquiva = true;
-  if (e.code === 'KeyM') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
+  if (e.code === 'KeyM') alternarMatrizes();
+  if (e.code === 'KeyN') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
   if (e.code === 'KeyI') document.body.classList.toggle('sem-paineis');
   if (e.code === 'KeyC') definirModo(MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length]);
   const grupo = GRUPOS_LUZ.find((g) => g.tecla === e.code);
@@ -479,6 +536,7 @@ function quadro(agora) {
 
   renderizarComLuzes(() => renderer.render(scene, camAtiva));   // aplica viewMatrix + projectionMatrix da câmera ativa
   camera.position.sub(tremorCam);
+  if (painelMatrizes.classList.contains('visivel')) atualizarMatrizes();
 
   // HUD
   quadros++; acumFps += dt;
@@ -510,4 +568,4 @@ requestAnimationFrame(quadro);
 function passo(n = 1, dtSimulado = 1 / 30) {
   for (let i = 0; i < n; i++) { anterior -= dtSimulado * 1000; quadro(performance.now()); }
 }
-window.__cena = { scene, camera, camOrto, get camAtiva() { return camAtiva; }, alternarProjecao, renderer, zelador, fantasmas, chefe, jogo, orbit, definirModo, alternarAjudantes, atualizarPainel, passo, alternarUV, alternarRelevo, imagensParaExportar };
+window.__cena = { scene, camera, camOrto, get camAtiva() { return camAtiva; }, alternarProjecao, alternarMatrizes, renderer, zelador, fantasmas, chefe, jogo, orbit, definirModo, alternarAjudantes, atualizarPainel, passo, alternarUV, alternarRelevo, imagensParaExportar };
