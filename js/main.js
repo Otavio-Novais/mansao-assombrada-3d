@@ -74,7 +74,38 @@ function alternarFov() {
   fovIdx = (fovIdx + 1) % FOVS.length;
   camera.fov = FOVS[fovIdx];
   camera.updateProjectionMatrix();          // reconstrói a matriz de projeção com o novo FOV
-  document.getElementById('hud-fov').textContent = FOVS[fovIdx] + '°';
+  atualizarHudProjecao();
+}
+
+// PROJEÇÃO ORTOGRÁFICA (tecla O) — uma segunda câmera, sem a divisão por w: objetos
+// iguais têm o mesmo tamanho na tela a qualquer distância. Ela copia a pose da câmera
+// perspectiva a cada quadro. A meia-altura do volume de visão é d · tan(fov/2), em que
+// d é a distância até o ponto para onde a câmera olha: nesse ponto as duas projeções
+// mostram os objetos do mesmo tamanho, e a diferença aparece longe e perto dele.
+const camOrto = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+let camAtiva = camera;                      // a câmera usada no render e na mira pelo cursor
+function alternarProjecao() {
+  camAtiva = camAtiva === camera ? camOrto : camera;
+  atualizarHudProjecao();
+}
+function atualizarHudProjecao() {
+  document.getElementById('hud-fov').textContent =
+    camAtiva === camera ? `perspectiva ${camera.fov}°` : `ortográfica (FOV ${camera.fov}°)`;
+}
+const focoCam = new THREE.Vector3();
+function sincronizarOrto() {
+  camOrto.position.copy(camera.position);
+  camOrto.quaternion.copy(camera.quaternion);
+  if (modo === 'livre') focoCam.copy(orbit.target);
+  else if (modo === 'topo') focoCam.set(0, 0, 0);
+  else focoCam.copy(alvoCam);
+  const meia = camera.position.distanceTo(focoCam) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camOrto.top = meia;
+  camOrto.bottom = -meia;
+  camOrto.right = meia * camera.aspect;
+  camOrto.left = -meia * camera.aspect;
+  camOrto.updateProjectionMatrix();         // reconstrói a matriz ortográfica com o novo volume
+  camOrto.updateMatrixWorld();
 }
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.target.set(0, 1.5, 0);
@@ -285,6 +316,7 @@ addEventListener('keydown', (e) => {
   const grupo = GRUPOS_LUZ.find((g) => g.tecla === e.code);
   if (grupo) alternarLuz(grupo);
   if (e.code === 'KeyP') alternarFov();
+  if (e.code === 'KeyO') alternarProjecao();
   if (e.code === 'KeyH') alternarAjudantes();
   if (e.code === 'KeyU') alternarUV();
   if (e.code === 'KeyR') alternarRelevo();
@@ -342,7 +374,7 @@ marcadorMira.rotation.x = -Math.PI / 2;
 marcadorMira.visible = false;
 scene.add(marcadorMira);
 function mirarNoCursor() {
-  raycaster.setFromCamera(cursorNdc, camera);
+  raycaster.setFromCamera(cursorNdc, camAtiva);
   if (!raycaster.ray.intersectPlane(planoMira, pontoMira)) return false;
   marcadorMira.position.set(pontoMira.x, 0.03, pontoMira.z);
   const dx = pontoMira.x - zelador.position.x, dz = pontoMira.z - zelador.position.z;
@@ -443,8 +475,9 @@ function quadro(agora) {
   const forca = modo === 'livre' ? 0 : jogo.tremor * jogo.tremor * 0.18;
   tremorCam.set((Math.random() - 0.5) * forca, (Math.random() - 0.5) * forca, (Math.random() - 0.5) * forca);
   camera.position.add(tremorCam);
+  sincronizarOrto();
 
-  renderizarComLuzes(() => renderer.render(scene, camera));   // aplica viewMatrix + projectionMatrix da câmera ativa
+  renderizarComLuzes(() => renderer.render(scene, camAtiva));   // aplica viewMatrix + projectionMatrix da câmera ativa
   camera.position.sub(tremorCam);
 
   // HUD
@@ -469,6 +502,7 @@ addEventListener('resize', () => {
 definirModo('terceira');
 atualizarHudLuzes();
 atualizarHudTexturas();
+atualizarHudProjecao();
 requestAnimationFrame(quadro);
 
 // Acesso pelo console do navegador (útil para depurar e gerar capturas)
@@ -476,4 +510,4 @@ requestAnimationFrame(quadro);
 function passo(n = 1, dtSimulado = 1 / 30) {
   for (let i = 0; i < n; i++) { anterior -= dtSimulado * 1000; quadro(performance.now()); }
 }
-window.__cena = { scene, camera, renderer, zelador, fantasmas, chefe, jogo, orbit, definirModo, alternarAjudantes, atualizarPainel, passo, alternarUV, alternarRelevo, imagensParaExportar };
+window.__cena = { scene, camera, camOrto, get camAtiva() { return camAtiva; }, alternarProjecao, renderer, zelador, fantasmas, chefe, jogo, orbit, definirModo, alternarAjudantes, atualizarPainel, passo, alternarUV, alternarRelevo, imagensParaExportar };

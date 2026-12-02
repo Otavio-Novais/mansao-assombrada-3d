@@ -56,6 +56,7 @@ Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
 |---|---|
 | C | alterna câmera: 3ª pessoa → vista do topo → livre (órbita) |
 | P | alterna o FOV da câmera: 60° / 100° / 30° |
+| O | alterna a projeção entre perspectiva e ortográfica (mesmo tamanho no ponto para onde a câmera olha) |
 | 1 – 5 | liga/desliga cada grupo de luz (ver [Iluminação](#iluminação)) |
 | H | grade de 1 m, eixos (X vermelho = Leste, Y verde = Norte, Z azul = altura), colisores e tabela de posição/direção/escala no sistema do mapa |
 | U | grade UV: mostra as coordenadas de textura de todas as superfícies |
