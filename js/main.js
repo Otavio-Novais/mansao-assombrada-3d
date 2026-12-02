@@ -141,11 +141,24 @@ const GRUPOS_LUZ = [
   { tecla: 'Digit4', nome: 'Lanterna (SpotLight + sombra)', luzes: [zelador.spot] },
   { tecla: 'Digit5', nome: 'Fantasmas (5 PointLights)',     luzes: [...fantasmas, chefe].map((f) => f.luz).filter(Boolean) },
 ];
+GRUPOS_LUZ.forEach((g) => (g.ligado = true));
 function atualizarHudLuzes() {
   document.getElementById('hud-luzes').innerHTML = GRUPOS_LUZ.map((g, i) =>
-    `<span class="${g.luzes[0].visible ? 'on' : 'off'}">[${i + 1}] ${g.nome}: ${g.luzes[0].visible ? 'ON' : 'OFF'}</span>`).join('<br />');
+    `<span class="${g.ligado ? 'on' : 'off'}">[${i + 1}] ${g.nome}: ${g.ligado ? 'ON' : 'OFF'}</span>`).join('<br />');
 }
-function alternarLuz(g) { const v = !g.luzes[0].visible; g.luzes.forEach((l) => (l.visible = v)); atualizarHudLuzes(); }
+function alternarLuz(g) { g.ligado = !g.ligado; atualizarHudLuzes(); }
+// Uma luz desligada NÃO fica invisível (visible = false): mudar o número de luzes
+// da cena faz o WebGL recompilar todos os shaders e o jogo engasga (o mesmo problema
+// que o Dante resolveu na captura dos fantasmas). Ela continua na cena e só tem a
+// intensidade zerada durante o render. A intensidade é guardada e restaurada logo
+// depois, porque a cintilação das velas e o Jogo a reescrevem a cada quadro.
+function renderizarComLuzes(desenhar) {
+  const apagadas = GRUPOS_LUZ.filter((g) => !g.ligado).flatMap((g) => g.luzes);
+  const salvas = apagadas.map((l) => l.intensity);
+  apagadas.forEach((l) => (l.intensity = 0));
+  desenhar();
+  apagadas.forEach((l, i) => (l.intensity = salvas[i]));
+}
 
 // --------------------------------------------------- auxiliares de inspeção
 // Grade 1 m, eixos globais e eixos locais de cada personagem (tecla H)
@@ -431,7 +444,7 @@ function quadro(agora) {
   tremorCam.set((Math.random() - 0.5) * forca, (Math.random() - 0.5) * forca, (Math.random() - 0.5) * forca);
   camera.position.add(tremorCam);
 
-  renderer.render(scene, camera);   // aplica viewMatrix + projectionMatrix da câmera ativa
+  renderizarComLuzes(() => renderer.render(scene, camera));   // aplica viewMatrix + projectionMatrix da câmera ativa
   camera.position.sub(tremorCam);
 
   // HUD
