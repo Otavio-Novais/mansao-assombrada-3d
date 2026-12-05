@@ -103,6 +103,8 @@ export class Som {
   captura()  { this.#sequencia([523, 659, 784, 1047], 0.07, { tipo: 'triangle', vol: 0.22 }); }
   dano()     { this.#tom(150, 0.35, { tipo: 'square', vol: 0.22, ate: 55 }); }
   gema()     { this.#tom(1319, 0.12, { tipo: 'triangle', vol: 0.2 }); this.#tom(1760, 0.22, { tipo: 'triangle', vol: 0.2, atraso: 0.08 }); }
+  trocaPuxao() { this.#tom(520, 0.09, { tipo: 'triangle', vol: 0.12, ate: 760 }); }
+  puxaoCerto() { this.#tom(880, 0.12, { tipo: 'sine', vol: 0.13, ate: 1320 }); }
   esquiva()  { this.#tom(380, 0.16, { vol: 0.12, ate: 900 }); }
   carga()    { this.#tom(180, 0.9, { tipo: 'sawtooth', vol: 0.12, ate: 520 }); }
   tique()    { this.#tom(1000, 0.05, { tipo: 'square', vol: 0.06 }); }

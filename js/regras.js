@@ -25,8 +25,16 @@ export const REGRAS = {
   ANGULO_CONE: 28 * Math.PI / 180, // = ângulo da SpotLight
   TEMPO_PARA_ATORDOAR: 0.25,  // s de exposição contínua à luz
   DURACAO_ATORDOADO: 1.2,     // s que o fantasma continua atordoado depois de sair da luz
-  TAXA_SUCCAO: 0.42,          // HP/s (fantasma comum tem 1,0 de HP ⇒ ≈ 2,4 s)
-  BONUS_PUXAR: 1.6,           // multiplicador da sucção ao puxar no sentido oposto ao fantasma
+  // cabo de guerra: o fantasma aspirado puxa numa direção discreta que muda de tempos em tempos
+  TAXA_SUCCAO_BASE: 0.25,     // HP/s parado ou de lado (fantasma comum tem 1,0 de HP ⇒ ≈ 4 s)
+  TAXA_SUCCAO_CERTA: 0.6,     // HP/s puxando contra o fantasma (≈ 1,7 s)
+  RECUPERA_ERRO: 0.15,        // HP/s que o fantasma recupera se o zelador anda a favor dele
+  PUXAO_TROCA: [0.8, 1.5],    // s entre trocas da direção de puxão (sorteado)
+  ANGULO_MIN_TROCA: 60 * Math.PI / 180, // rad: a direção nova fica a pelo menos 60° da anterior
+  LIMIAR_PUXAO_CERTO: 0.5,    // dir · (−puxão) acima disso: puxando certo
+  LIMIAR_PUXAO_ERRADO: -0.2,  // dir · (−puxão) abaixo disso: andando a favor do fantasma
+  SUBIDA_TENSAO: 2.0,         // 1/s: o medidor de tensão (0..1) enche em 0,5 s puxando certo
+  QUEDA_TENSAO: 1.5,          // 1/s
   REGEN_HP: 0.08,             // HP/s recuperado quando não está atordoado
   HP_FANTASMA: 1.0,           // 100 %
   HP_CHEFE: 2.0,              // 200 %
@@ -56,23 +64,30 @@ export const REGRAS = {
   PONTOS_FANTASMA: 100,
   PONTOS_CHEFE: 300,
   PONTOS_GEMA: 50,
+  PONTOS_PERFEITA: 50,        // captura sem nenhum quadro andando a favor do fantasma
   CURA_GEMA: 15,              // HP
   DIST_COLETA: 0.9,           // m
   BONUS_POR_SEGUNDO: 10,
 };
 
-export const COS_CONE = Math.cos(REGRAS.ANGULO_CONE);
+// Cone efetivo da lanterna. Começa em ANGULO_CONE e só muda por definirAnguloCone,
+// chamada junto com Zelador.ajustarCone (Jogo#aplicarCone): a regra continua sendo o que se vê.
+export const cone = { angulo: REGRAS.ANGULO_CONE, cos: Math.cos(REGRAS.ANGULO_CONE) };
+export function definirAnguloCone(rad) {
+  cone.angulo = rad;
+  cone.cos = Math.cos(rad);
+}
 
 // Teste de mira da lanterna no plano XZ.
 // F = (sen yaw, cos yaw) é a direção frontal do zelador (frente = +Z local),
 // D = (G − Z) / |G − Z| é a direção unitária do zelador ao fantasma.
-// O fantasma está no cone se DIST_MIN ≤ d ≤ DIST_MAX e F · D = cos θ ≥ cos 28°.
+// O fantasma está no cone se DIST_MIN ≤ d ≤ DIST_MAX e F · D = cos θ ≥ cos(cone.angulo) (28° por padrão).
 export function analisarMira(zx, zz, yaw, gx, gz) {
   const dx = gx - zx, dz = gz - zz;
   const d = Math.hypot(dx, dz);
   if (d < 1e-6) return { d: 0, cos: 1, dentro: false };
   const cos = (Math.sin(yaw) * dx + Math.cos(yaw) * dz) / d;   // F · D
-  const dentro = d >= REGRAS.DIST_MIN && d <= REGRAS.DIST_MAX && cos >= COS_CONE;
+  const dentro = d >= REGRAS.DIST_MIN && d <= REGRAS.DIST_MAX && cos >= cone.cos;
   return { d, cos, dentro };
 }
 
@@ -85,12 +100,13 @@ export function formatarTempo(t) {
 }
 
 // Placar final. O bônus de tempo só existe na vitória (capturar o Chefe).
-export function placarFinal({ capturas, chefe, gemas, tempoRestante, venceu }) {
+export function placarFinal({ capturas, chefe, gemas, perfeitas = 0, tempoRestante, venceu }) {
   const R = REGRAS;
   const seg = venceu ? segundosExibidos(tempoRestante) : 0;
   const itens = [
     { rotulo: 'Fantasmas capturados', conta: `${capturas} × ${R.PONTOS_FANTASMA}`, valor: capturas * R.PONTOS_FANTASMA },
     { rotulo: 'Fantasma Chefe', conta: `${chefe ? 1 : 0} × ${R.PONTOS_CHEFE}`, valor: chefe ? R.PONTOS_CHEFE : 0 },
+    { rotulo: 'Capturas perfeitas', conta: `${perfeitas} × ${R.PONTOS_PERFEITA}`, valor: perfeitas * R.PONTOS_PERFEITA },
     { rotulo: 'Gemas coletadas', conta: `${gemas} × ${R.PONTOS_GEMA}`, valor: gemas * R.PONTOS_GEMA },
     { rotulo: 'Bônus de tempo', conta: `${seg} s × ${R.BONUS_POR_SEGUNDO}`, valor: seg * R.BONUS_POR_SEGUNDO },
   ];

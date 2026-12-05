@@ -1,11 +1,21 @@
 import * as THREE from 'three';
-import { REGRAS as R, analisarMira, placarFinal, segundosExibidos } from './regras.js';
+import { REGRAS as R, analisarMira, placarFinal, segundosExibidos, definirAnguloCone } from './regras.js';
 import { ParticulasSuccao } from './Particulas.js';
 
 const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
 const _bocal = new THREE.Vector3();
 const GEO_GEMA = new THREE.OctahedronGeometry(0.17);
+const COR_PUXAO_CERTO = new THREE.Color(0x7cff9e);
+const sortear = ([a, b]) => a + Math.random() * (b - a);
+
+// Seta plana no chão (apontando para +Z local), mostrada sob o fantasma aspirado
+function geometriaSeta() {
+  const s = new THREE.Shape();
+  s.moveTo(-0.12, -0.45); s.lineTo(0.12, -0.45); s.lineTo(0.12, 0.05); s.lineTo(0.3, 0.05);
+  s.lineTo(0, 0.5); s.lineTo(-0.3, 0.05); s.lineTo(-0.12, 0.05); s.closePath();
+  return new THREE.ShapeGeometry(s).rotateX(Math.PI / 2);   // +Y da forma → +Z do mundo, deitada no chão
+}
 
 function lerRecorde() {
   try { return Number(localStorage.getItem('mansao_recorde')) || 0; } catch { return 0; }
@@ -30,6 +40,19 @@ export class Jogo {
     // malhas do zelador que piscam durante a invulnerabilidade (o cone de luz fica de fora)
     this.malhasZelador = [];
     zelador.traverse((o) => { if (o.isMesh && o !== zelador.cone) this.malhasZelador.push(o); });
+
+    // seta da direção de puxão (uma por fantasma; só a visibilidade muda durante o jogo)
+    const geoSeta = geometriaSeta();
+    for (const f of this.todos) {
+      const seta = new THREE.Mesh(geoSeta, new THREE.MeshBasicMaterial({
+        color: f.cor, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+      seta.name = 'Seta de puxão: ' + f.name;
+      seta.visible = false;
+      seta.scale.setScalar(f.escalaBase);
+      scene.add(seta);
+      f.jg.seta = seta;
+      f.jg.dirPuxao = new THREE.Vector3();
+    }
 
     this.particulas = new ParticulasSuccao(scene);
     this.gemas = [];
@@ -126,7 +149,9 @@ export class Jogo {
   // devolve um fantasma ao quadro (ou ao chão, o Chefe), pronto para surgir em `liberarEm`
   #reporFantasma(f, liberarEm) {
     const g = f.jg;
-    Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm });
+    Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm,
+      puxando: false, trocaPuxao: 0, tensao: 0, certo: false, errou: false });
+    g.seta.visible = false;
     g.hpMax = g.hp;
     f.position.copy(g.origem);
     f.alturaBase = g.origem.y;
@@ -146,6 +171,7 @@ export class Jogo {
     this.pontos = 0;
     this.capturas = 0;
     this.gemasColetadas = 0;
+    this.perfeitas = 0;
     this.chefeCapturado = false;
     this.chefeEm = Infinity;          // relógio em que o Chefe desperta
     this.fimEm = Infinity;            // relógio em que a vitória é declarada (após a animação)
@@ -159,6 +185,7 @@ export class Jogo {
     this.empurrao.set(0, 0, 0);
     this.puxao.set(0, 0, 0);
 
+    this.#aplicarCone();
     z.position.set(0, 0, 3);
     z.rotation.y = Math.PI;           // olhando para o Norte
     z.succao = false;
@@ -181,7 +208,7 @@ export class Jogo {
     this.som.aspirador(false, false);
     for (const f of this.todos) f.aspirado = false;
     const placar = placarFinal({
-      capturas: this.capturas, chefe: this.chefeCapturado, gemas: this.gemasColetadas,
+      capturas: this.capturas, chefe: this.chefeCapturado, gemas: this.gemasColetadas, perfeitas: this.perfeitas,
       tempoRestante: this.tempoRestante, venceu,
     });
     this.pontos = placar.total;
@@ -248,6 +275,14 @@ export class Jogo {
   }
 
   // ------------------------------------------------------------ zelador
+  // Único lugar que decide o ângulo do cone da lanterna: muda a SpotLight (o que se vê)
+  // e o teste de captura (regras.js) sempre juntos.
+  #aplicarCone() {
+    const angulo = R.ANGULO_CONE;
+    definirAnguloCone(angulo);
+    this.zelador.ajustarCone(angulo);
+  }
+
   #moverZelador(dt, e) {
     const z = this.zelador;
     this.recargaEsquiva = Math.max(0, this.recargaEsquiva - dt);
@@ -311,17 +346,21 @@ export class Jogo {
     g.estado = 'capturado'; g.t = 0;
     g.posCaptura = f.position.clone();
     f.aspirado = false;
+    g.seta.visible = false;
     this.som.captura();
+    const perfeita = !g.errou;
+    const extra = perfeita ? ` · Captura perfeita! +${R.PONTOS_PERFEITA}` : '';
+    if (perfeita) { this.perfeitas++; this.pontos += R.PONTOS_PERFEITA; }
     if (f.chefe) {
       this.chefeCapturado = !this.sandbox;          // no Sandbox o Chefe pode ser chamado de novo (J)
       this.pontos += R.PONTOS_CHEFE;
       if (!this.sandbox) this.fimEm = this.relogio + 1.0;
-      this.hud.mensagem(`Chefe capturado! +${R.PONTOS_CHEFE}`, 1.5, 'pontos');
+      this.hud.mensagem(`Chefe capturado! +${R.PONTOS_CHEFE}${extra}`, 1.8, 'pontos');
     } else {
       this.capturas++;
       this.pontos += R.PONTOS_FANTASMA;
       this.#criarGema(f);
-      this.hud.mensagem(`${f.name} capturado! +${R.PONTOS_FANTASMA}`, 1.6, 'pontos');
+      this.hud.mensagem(`${f.name} capturado! +${R.PONTOS_FANTASMA}${extra}`, 1.8, 'pontos');
       if (this.capturas === this.fantasmas.length && this.chefe.jg.estado === 'oculto') {
         this.chefeEm = this.relogio + R.ATRASO_CHEFE;
         setTimeout(() => this.jogando && this.hud.mensagem('Algo desperta no centro do salão...', 1.6), 500);
@@ -402,20 +441,10 @@ export class Jogo {
     const d = Math.hypot(dx, dz) || 1e-6, ux = dx / d, uz = dz / d;
 
     if (aspirado) {
-      // HP cai; puxar no sentido oposto (dir · u < −0,5) acelera a sucção
-      let taxa = R.TAXA_SUCCAO;
-      if (e.dir.lengthSq() > 0 && e.dir.x * ux + e.dir.z * uz < -0.5) { taxa *= R.BONUS_PUXAR; this.puxandoContra = true; }
-      g.hp -= taxa * dt;
-      if (!this.alvo || g.hp / g.hpMax < this.alvo.jg.hp / this.alvo.jg.hpMax) this.alvo = f;
-      // o fantasma tenta fugir em zigue-zague e arrasta o zelador
-      const fuga = f.chefe ? R.FUGA_CHEFE : R.FUGA, lat = Math.sin(t * 3 + f.semente * 5) * 1.3;
-      f.position.x += (ux * fuga - uz * lat) * dt;
-      f.position.z += (uz * fuga + ux * lat) * dt;
-      this.puxao.x += ux * (f.chefe ? R.PUXAO_CHEFE : R.PUXAO);
-      this.puxao.z += uz * (f.chefe ? R.PUXAO_CHEFE : R.PUXAO);
-      this.particulas.emitir(f, dt, f.chefe ? 170 : 110);
-      if (g.hp <= 0) { this.#capturar(f); return; }
-    } else if (!atordoado) {
+      if (this.#cabodeGuerra(f, g, dt, e, ux, uz)) return;
+    }
+    if (!aspirado && g.puxando) { g.puxando = false; g.certo = false; g.seta.visible = false; }
+    if (!aspirado && !atordoado) {
       g.hp = Math.min(g.hpMax, g.hp + R.REGEN_HP * dt);
       if (!this.congelado) this.#mover(f, g, dt, t, ux, uz, d);
     }
@@ -436,6 +465,63 @@ export class Jogo {
     const toque = f.chefe ? R.DIST_TOQUE_CHEFE : R.DIST_TOQUE;
     if (!atordoado && !this.congelado && g.estado !== 'recuando' && d < toque && this.invulneravel <= 0 && this.esquiva <= 0)
       this.#levarDano(f, ux, uz);
+  }
+
+  // Cabo de guerra: o fantasma puxa numa direção discreta (dirPuxao) que troca a cada
+  // PUXAO_TROCA s. a = dir · (−dirPuxao) mede se o zelador anda contra ela (a > 0,5:
+  // sucção rápida), a favor (a < −0,2: o fantasma recupera HP) ou fica parado/de lado.
+  // Devolve true se o fantasma foi capturado neste quadro.
+  #cabodeGuerra(f, g, dt, e, ux, uz) {
+    const p = g.dirPuxao;
+    if (!g.puxando) {
+      // primeira direção: para longe do zelador, desviada de até ±90°
+      const ang = Math.atan2(ux, uz) + (Math.random() - 0.5) * Math.PI;
+      p.set(Math.sin(ang), 0, Math.cos(ang));
+      g.puxando = true; g.trocaPuxao = sortear(R.PUXAO_TROCA); g.tensao = 0; g.certo = false;
+    }
+    g.trocaPuxao -= dt;
+    if (g.trocaPuxao <= 0) {
+      // a nova direção fica a pelo menos ANGULO_MIN_TROCA da anterior
+      const delta = R.ANGULO_MIN_TROCA + Math.random() * (2 * Math.PI - 2 * R.ANGULO_MIN_TROCA);
+      const ang = Math.atan2(p.x, p.z) + delta;
+      p.set(Math.sin(ang), 0, Math.cos(ang));
+      g.trocaPuxao = sortear(R.PUXAO_TROCA);
+      this.som.trocaPuxao();
+    }
+
+    const a = e.dir.lengthSq() > 0 ? -(e.dir.x * p.x + e.dir.z * p.z) : 0;
+    const certo = a > R.LIMIAR_PUXAO_CERTO;
+    let taxa = R.TAXA_SUCCAO_BASE;
+    if (certo) {
+      taxa = R.TAXA_SUCCAO_CERTA;
+      this.puxandoContra = true;
+      if (!g.certo) this.som.puxaoCerto();
+    } else if (a < R.LIMIAR_PUXAO_ERRADO) {
+      taxa = -R.RECUPERA_ERRO;
+      g.errou = true;
+    }
+    g.certo = certo;
+    g.tensao = certo ? Math.min(1, g.tensao + R.SUBIDA_TENSAO * dt) : Math.max(0, g.tensao - R.QUEDA_TENSAO * dt);
+    g.hp = Math.min(g.hpMax, g.hp - taxa * dt);
+    if (!this.alvo || g.hp / g.hpMax < this.alvo.jg.hp / this.alvo.jg.hpMax) this.alvo = f;
+
+    // o fantasma foge na direção do puxão e arrasta o zelador junto
+    const fuga = f.chefe ? R.FUGA_CHEFE : R.FUGA, forca = f.chefe ? R.PUXAO_CHEFE : R.PUXAO;
+    f.position.addScaledVector(p, fuga * dt);
+    this.puxao.addScaledVector(p, forca);
+
+    // seta no chão, sob o fantasma; verde quando o puxão está certo
+    const seta = g.seta;
+    seta.visible = true;
+    seta.position.set(f.position.x, 0.04, f.position.z);
+    seta.rotation.y = Math.atan2(p.x, p.z);
+    seta.material.color.copy(certo ? COR_PUXAO_CERTO : f.cor);
+    seta.scale.setScalar(f.escalaBase * (1 + 0.35 * g.tensao));
+
+    const taxaParticulas = (f.chefe ? 170 : 110) * (certo ? 2 : 1);
+    this.particulas.emitir(f, dt, taxaParticulas);
+    if (g.hp <= 0) { this.#capturar(f); return true; }
+    return false;
   }
 
   #mover(f, g, dt, t, ux, uz, d) {

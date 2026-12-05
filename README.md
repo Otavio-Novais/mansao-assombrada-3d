@@ -129,7 +129,11 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 - distância zelador → fantasma: `0,8 m ≤ d ≤ 7,5 m`;
 - ângulo: `F · D = cos θ ≥ cos 28°`, com `F` a direção frontal do zelador e `D` a direção ao fantasma (ambos unitários);
 - 0,25 s dentro do cone **atordoa** o fantasma (rosto assustado, estrelas, corpo piscando); ele fica atordoado por mais 1,2 s depois de sair da luz e não se move nem causa dano;
-- com o aspirador ligado, o HP do fantasma atordoado cai 42 %/s (100 % no comum, 200 % no Chefe), com partículas fluindo até o bocal. Ele foge em zigue-zague e arrasta o zelador; **andar para longe dele** (`direção · D < −0,5`) multiplica a sucção por 1,6;
+- com o aspirador ligado começa um **cabo de guerra**: o fantasma puxa numa direção que muda a cada 0,8–1,5 s (sempre pelo menos 60° da anterior), mostrada por uma **seta no chão** sob ele, e arrasta o zelador junto. Com `a = direção · (−puxão)`:
+  - `a > 0,5` (andando **contra** a seta): o HP cai 60 %/s, a seta fica verde e as partículas engrossam;
+  - parado ou de lado: o HP cai 25 %/s (≈ 4 s num fantasma comum; o Chefe tem 200 %);
+  - `a < −0,2` (andando a favor do fantasma): ele **recupera** 15 %/s;
+  - capturar sem nenhum momento andando a favor é uma **captura perfeita** (+50 pontos);
 - sem estar atordoado, o fantasma recupera 8 %/s de HP.
 
 **Vida do zelador:** 100 HP; um fantasma não atordoado que encosta nele (`d < 0,8 m`, Chefe `1,3 m`) tira 20 HP (Chefe 30), empurra o zelador e recua. Depois do dano há 1,2 s de invulnerabilidade (o zelador pisca).
@@ -138,7 +142,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Coleta:** cada fantasma capturado deixa cair uma **gema** da sua cor; passar por ela dá +50 pontos e +15 HP.
 
-**Pontuação:** +100 por fantasma, +300 pelo Chefe, +50 por gema e bônus de `segundos restantes × 10` na vitória. O placar fica no topo da tela; o recorde é guardado no navegador.
+**Pontuação:** +100 por fantasma, +300 pelo Chefe, +50 por captura perfeita, +50 por gema e bônus de `segundos restantes × 10` na vitória. O placar fica no topo da tela; o recorde é guardado no navegador.
 
 **Fim de jogo:** vitória ao capturar os 4 fantasmas e o Chefe dentro dos 60 s; derrota se o tempo ou a vida acabar. A tela final mostra o placar detalhado; **Enter** reinicia.
 

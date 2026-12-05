@@ -8,6 +8,7 @@ import {
   texturaManometro, texturaCorrugada, texturaGradienteCone, texturaEmblema,
   texturaJeans, texturaFlanela, texturaCouro, porMetro, materialTexturizado, uvEmMetros,
 } from './texturas.js';
+import { REGRAS } from './regras.js';
 
 // ---------------------------------------------------------------- materiais
 // Tecidos e couro: as malhas que os usam têm UV em metros (uvEmMetros), então
@@ -279,10 +280,11 @@ export class Zelador extends THREE.Group {
     this.lente.position.z = 0.126; l.add(this.lente);
     n.add(l);
 
-    // Luz focal: ângulo de 28° = mesmo cone usado no teste do produto escalar
-    // (cos θ ≥ cos 28°) e alcance de 7,5 m = alcance máximo de sucção.
-    const ALCANCE = 7.5, ANGULO = THREE.MathUtils.degToRad(28);
-    const spot = this.spot = new THREE.SpotLight(0xfff1d0, 60, ALCANCE, ANGULO, 0.35, 1.2);
+    // Luz focal: ângulo e alcance vêm de REGRAS (28° e 7,5 m), os mesmos do teste
+    // do produto escalar (cos θ ≥ cos 28°). Só mudam juntos, por ajustarCone.
+    const ALCANCE = REGRAS.DIST_MAX, ANGULO = REGRAS.ANGULO_CONE;
+    this.intensidadeSpot = 60;
+    const spot = this.spot = new THREE.SpotLight(0xfff1d0, this.intensidadeSpot, ALCANCE, ANGULO, 0.35, 1.2);
     spot.position.set(0, 0, 0.13);
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
@@ -304,6 +306,15 @@ export class Zelador extends THREE.Group {
     l.add(this.cone);
 
     this.corpo.add(n);
+  }
+
+  // Muda o ângulo da SpotLight e a largura do cone visual (a base do cone escala com
+  // tan θ). Chamado só por Jogo#aplicarCone, junto com definirAnguloCone (regras.js).
+  ajustarCone(angulo, fatorIntensidade = 1) {
+    this.spot.angle = angulo;
+    const k = Math.tan(angulo) / Math.tan(REGRAS.ANGULO_CONE);
+    this.cone.scale.set(k, 1, k);
+    this.spot.intensity = this.intensidadeSpot * fatorIntensidade;
   }
 
   // ------------------------------------------- mangueira corrugada (TubeGeometry)
