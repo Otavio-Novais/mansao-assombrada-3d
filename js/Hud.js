@@ -198,7 +198,7 @@ export class Hud {
         <table class="placar controles">${linhas}</table>
         ${d.erro ? `<p class="sub erro">${d.erro}</p>` : ''}
         <p class="sub">Controle (Xbox / PlayStation): analógico esquerdo move, direito gira, gatilho direito aspira,
-        A esquiva, Start pausa. No menu: direcional escolhe, A confirma, B volta.</p>
+        A esquiva, Start pausa, Select abre o mapa. No menu: direcional escolhe, A confirma, B volta.</p>
         <div class="botoes"><button data-acao="atalhos-padrao">Restaurar padrão</button><button data-acao="voltar">Voltar</button></div>`;
     } else if (tipo === 'pausa') {
       html = `<h2>Pausado</h2><p class="acao">Pressione <b>Enter</b> ou clique para continuar</p>

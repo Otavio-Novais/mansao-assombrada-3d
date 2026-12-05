@@ -24,7 +24,7 @@ export const RESERVADAS = new Set(['Enter', 'Escape', 'Backspace', 'Tab', 'KeyB'
   'KeyI', 'KeyH', 'KeyU', 'KeyR', 'KeyX', 'KeyJ', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
 
 // Botões no mapeamento padrão ("standard") da Gamepad API
-const BOTAO = { A: 0, B: 1, X: 2, Y: 3, RT: 7, START: 9, CIMA: 12, BAIXO: 13, ESQ: 14, DIR: 15 };
+const BOTAO = { A: 0, B: 1, X: 2, Y: 3, RT: 7, SELECT: 8, START: 9, CIMA: 12, BAIXO: 13, ESQ: 14, DIR: 15 };
 
 // Nome legível de um código de tecla ("KeyW" → "W", "ShiftLeft" → "Shift esq.")
 export function nomeTecla(code) {

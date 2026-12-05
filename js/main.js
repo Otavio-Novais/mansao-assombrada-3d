@@ -160,6 +160,13 @@ function definirModo(m) {
   document.getElementById('hud-camera').textContent = NOMES_MODO[m];
 }
 
+// Fora do modo desenvolvedor a única câmera de jogo é a 3ª pessoa; a vista do
+// topo só aparece como mapa, com o jogo parado.
+function alternarMapa() {
+  if (jogo.fecharMapa()) { definirModo('terceira'); travarMouse(); }
+  else if (jogo.abrirMapa()) definirModo('topo');
+}
+
 function posicionarTerceira(fator) {
   posDesejada.copy(OFFSET_3P).applyAxisAngle(THREE.Object3D.DEFAULT_UP, zelador.rotation.y).add(zelador.position);
   posDesejada.x = THREE.MathUtils.clamp(posDesejada.x, -9.6, 9.6);
@@ -382,7 +389,8 @@ addEventListener('keydown', (e) => {
   // (o Esc que solta a trava do mouse já pausou via pointerlockchange: não despausar em seguida)
   if (e.code === 'Escape' && !(jogo.estado === 'pausa' && performance.now() - jogo.pausadoEm < 400)) jogo.alternarPausa();
   if (e.code === 'KeyN') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
-  if (e.code === 'KeyC') definirModo(MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length]);
+  // C: no modo desenvolvedor alterna as três câmeras; fora dele, abre/fecha o mapa
+  if (e.code === 'KeyC') MODO_DEV ? definirModo(MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length]) : alternarMapa();
 
   if (!MODO_DEV) return;   // daqui para baixo: teclas técnicas, só no modo desenvolvedor
   if (e.code === 'KeyJ') jogo.despertarChefeAgora();
@@ -466,7 +474,11 @@ telaEl.addEventListener('input', (e) => {
 // B volta, Start pausa/continua. Durante o jogo, Start pausa.
 function controleNasTelas(pad) {
   const telaVisivel = telaEl.classList.contains('visivel');
-  if (!telaVisivel) { if (pad.START) jogo.pausar(); return; }
+  if (!telaVisivel) {
+    if (pad.START) jogo.pausar();
+    if (pad.SELECT && !MODO_DEV) alternarMapa();   // Select/Back = C (mapa)
+    return;
+  }
   const botoes = [...telaEl.querySelectorAll('button')];
   const atual = botoes.indexOf(document.activeElement);
   const passo = (pad.BAIXO || pad.DIR ? 1 : 0) - (pad.CIMA || pad.ESQ ? 1 : 0);
@@ -584,7 +596,7 @@ function quadro(agora) {
   // regras do jogo: movimento, fantasmas, captura, dano, pontuação, fim de partida
   jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || ent.succao, esquivar: ent.esquivar });
 
-  if (jogo.estado !== 'pausa') {
+  if (!jogo.parado) {
     zelador.atualizar(dt, tempo);
     sala.atualizar(dt, tempo);
   }

@@ -87,6 +87,7 @@ export class Tutorial {
       return;
     }
     PASSOS[this.i].iniciar?.(j, this);
-    j.hud.dica(PASSOS[this.i].frase);
+    this.fraseAtual = PASSOS[this.i].frase;
+    j.hud.dica(this.fraseAtual);
   }
 }

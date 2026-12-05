@@ -74,6 +74,8 @@ export class Jogo {
 
   // ------------------------------------------------------------ partida
   get jogando() { return this.estado === 'jogando'; }
+  // pausa e mapa congelam a simulação e as animações
+  get parado() { return this.estado === 'pausa' || this.estado === 'mapa'; }
   // Sandbox e tutorial: sem cronômetro, sem perder vida e sem fim de partida
   get treino() { return this.sandbox || !!this.tutorial; }
 
@@ -200,6 +202,23 @@ export class Jogo {
     this.som.tocarMusica();
   }
 
+  // Mapa (fora do modo desenvolvedor, tecla C): a vista do topo com o jogo parado
+  abrirMapa() {
+    if (!this.jogando) return false;
+    this.estado = 'mapa';
+    this.zelador.succao = false;
+    this.som.aspirador(false, false);
+    this.hud.dica('Mapa · C volta ao jogo');
+    return true;
+  }
+
+  fecharMapa() {
+    if (this.estado !== 'mapa') return false;
+    this.estado = 'jogando';
+    this.hud.dica(this.tutorial?.fraseAtual ?? null);
+    return true;
+  }
+
   alternarPausa() { if (this.jogando) this.pausar(); else this.continuar(); }
 
   // devolve um fantasma ao quadro (ou ao chão, o Chefe), pronto para surgir em `liberarEm`
@@ -283,7 +302,7 @@ export class Jogo {
   // ------------------------------------------------------------ laço
   // entrada: { dir: Vector3 unitário (ou zero) no plano XZ, succao: bool, esquivar: bool }
   atualizar(dt, t, entrada) {
-    if (this.estado === 'pausa') return;           // tudo congelado
+    if (this.parado) return;                        // tudo congelado
 
     if (!this.jogando) {                            // menu / fim: só animações ociosas
       this.zelador.succao = false;
