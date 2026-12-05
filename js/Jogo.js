@@ -5,12 +5,15 @@ import { Tutorial, tutorialFeito } from './Tutorial.js';
 import { criarSala } from './Sala.js';
 import { SALAS_DA_NOITE } from './noites.js';
 import { carregarProgresso, ganharMoeda } from './progresso.js';
-import { texturaMoeda, texturaSerrilha, comRepeticao, materialTexturizado } from './texturas.js';
+import { texturaGema, texturaMoeda, texturaSerrilha, comRepeticao, materialTexturizado } from './texturas.js';
 
 const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
 const _bocal = new THREE.Vector3();
-const GEO_GEMA = new THREE.OctahedronGeometry(0.17);
+// gema lapidada (corte brilhante simplificado): ponta do pavilhão, cintura, coroa e mesa, 8 facetas
+const GEO_GEMA = new THREE.LatheGeometry([[0, -0.2], [0.17, 0], [0.17, 0.03], [0.1, 0.1], [0, 0.1]]
+  .map(([x, y]) => new THREE.Vector2(x, y)), 8);
+const TEX_GEMA = texturaGema();
 const GEO_MOEDA = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 40).rotateX(Math.PI / 2);   // em pé, girando
 const COR_GEMA_LENCOL = new THREE.Color(0xffffff);
 // materiais da moeda, compartilhados por todas (grupos do cilindro: borda, face, verso)
@@ -1008,8 +1011,10 @@ export class Jogo {
   // destino: com ele, a peça salta em arco de f.position até lá (prêmio de lençol/cortina)
   #criarGema(f, moeda = false, destino = null) {
     const cor = moeda ? MAT_MOEDA[1].emissive : f.cor;
-    const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, moeda ? MAT_MOEDA : new THREE.MeshStandardMaterial({
-      color: cor, emissive: cor, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.15,
+    const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, moeda ? MAT_MOEDA : new THREE.MeshPhysicalMaterial({
+      // facetas planas que refletem a luz uma a uma; o brilho interno vem da textura (não satura a cor)
+      color: cor, map: TEX_GEMA, emissive: cor, emissiveMap: TEX_GEMA, emissiveIntensity: 0.55,
+      metalness: 0, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.05, flatShading: true,
     }));
     malha.name = moeda ? 'Moeda' : 'Gema';
     malha.position.copy(f.position);

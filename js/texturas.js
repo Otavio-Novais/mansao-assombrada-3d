@@ -803,6 +803,37 @@ export function texturaLencol() {
   return paraTextura(c, { nome: 'lencol', repetir: true });
 }
 
+// GEMA — brilho interno de pedra lapidada, em tons de cinza (multiplica a cor da gema).
+// UV da LatheGeometry: u dá a volta (8 facetas), v vai da ponta do pavilhão (0) à mesa (1).
+export function texturaGema() {
+  const W = 256, H = 128;
+  const [c, g] = criarCanvas(W, H);
+  const r = rng(17);
+  // da ponta escura (embaixo) à mesa clara (em cima)
+  const fundo = g.createLinearGradient(0, H, 0, 0);
+  fundo.addColorStop(0, '#2a2a2a'); fundo.addColorStop(0.55, '#9a9a9a'); fundo.addColorStop(0.8, '#e8e8e8'); fundo.addColorStop(1, '#ffffff');
+  g.fillStyle = fundo; g.fillRect(0, 0, W, H);
+  // facetas: faixas alternadas claras/escuras, uma por faceta (8 em W)
+  for (let k = 0; k < 8; k++) {
+    const x = (k / 8) * W, grd = g.createLinearGradient(x, 0, x + W / 8, 0);
+    grd.addColorStop(0, 'rgba(255,255,255,0.25)'); grd.addColorStop(0.5, 'rgba(0,0,0,0.25)'); grd.addColorStop(1, 'rgba(255,255,255,0.15)');
+    g.fillStyle = grd; g.fillRect(x, 0, W / 8, H);
+  }
+  // reflexos internos: riscos diagonais finos e pontos de cintilação
+  for (let i = 0; i < 26; i++) {
+    const x = r() * W, y = r() * H, l = 10 + r() * 30, a = r() * Math.PI;
+    g.strokeStyle = `rgba(255,255,255,${0.25 + r() * 0.45})`; g.lineWidth = 1 + r() * 1.5;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = r() * W, y = H * (0.3 + r() * 0.6), raio = 3 + r() * 6;
+    const grd = g.createRadialGradient(x, y, 0, x, y, raio);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(x - raio, y - raio, raio * 2, raio * 2);
+  }
+  return paraTextura(c, { nome: 'gema' });
+}
+
 // MOEDA — face cunhada: ouro em gradiente, aro em relevo, fantasminha e estrelas
 export function texturaMoeda() {
   const S = 256, C = S / 2;
