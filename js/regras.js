@@ -53,6 +53,18 @@ export const REGRAS = {
   HP_FANTASMA: 1.0,           // 100 %
   HP_CHEFE: 2.0,              // 200 %
 
+  // salas (js/Sala.js, js/noites.js)
+  ARANDELAS_POOL: 8,          // luzes de arandela criadas uma vez; nenhuma sala usa mais que isso
+  RAIO_ZELADOR: 0.35,         // m, raio de colisão do zelador com paredes e mobília
+  MARGEM_FANTASMA: 0.8,       // m que os fantasmas mantêm das paredes (o Chefe, 0,6 m a mais)
+  DENTRO_QUADRO: 0.25,        // m à frente da tela do quadro de onde o fantasma começa a sair
+  SAIDA_QUADRO: 1.55,         // m que o fantasma avança para fora do quadro ao surgir
+  ALTURA_FANTASMA: 2.2,       // m, altura em que o fantasma termina de sair do quadro
+  ABRIR_PORTA: 0.8,           // s para as folhas da porta de saída se abrirem
+  DIST_PORTA: 1.4,            // m da porta aberta em que o zelador passa para a próxima sala
+  ENTRAR_SALA: 1.6,           // m à frente da porta de entrada onde o zelador aparece
+  DURACAO_TRANSICAO: 0.45,    // s para escurecer (e de novo para clarear) ao trocar de sala
+
   // desempenho
   ARANDELAS_ACESAS: 4,        // só as N arandelas mais próximas do zelador ficam com a luz acesa
   INTERVALO_LUZES: 0.5,       // s entre recálculos das arandelas acesas
@@ -76,7 +88,6 @@ export const REGRAS = {
   DIST_TOQUE_CHEFE: 1.3,
   DANO: 20,                   // HP
   DANO_CHEFE: 30,
-  LIMITE_SALA: 9.2,           // fantasmas ficam dentro de |x|, |z| ≤ 9,2 m
 
   // investida do Chefe
   INTERVALO_INVESTIDA: [3.5, 5.0], // s entre investidas (sorteado)

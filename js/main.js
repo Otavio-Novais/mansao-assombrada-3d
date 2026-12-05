@@ -3,7 +3,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { criarSala } from './Sala.js';
+import { criarSala, criarLuzes, SALAO } from './Sala.js';
 import { Zelador } from './Zelador.js';
 import { Fantasma } from './Fantasma.js';
 import { criarModoUV, criarAlternadorRelevo, layoutUV, imagensDaCena, baixarZip } from './inspecaoTexturas.js';
@@ -38,7 +38,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05030a);
 scene.fog = new THREE.FogExp2(0x0b0814, 0.022);
 
-const sala = criarSala();
+// Luzes: um pool fixo (ambiente, lustre e 8 arandelas) que cada sala reparenta para as suas
+// luminárias. `sala` é o salão da Entrega 02, que nunca é descartado (a Noite monta as outras).
+const luzes = criarLuzes();
+scene.add(luzes.grupo);
+const sala = criarSala(SALAO, luzes);
 scene.add(sala.grupo);
 
 // ------------------------------------------------------------- personagem
@@ -48,19 +52,10 @@ zelador.rotation.y = Math.PI;          // começa olhando para o Norte (-Z)
 scene.add(zelador);
 
 // ------------------------------------------------------------- fantasmas
-// Um à frente de cada quadro, girado para encarar o centro do salão.
-const DIST_PAREDE = 8.2, ALT_FANTASMA = 2.2;
-// Um de cada tipo (TIPOS em regras.js: cor e forma vêm do tipo).
-const fantasmas = [
-  { nome: 'Fantasma Norte (Caçador)',  tipo: 'cacador',  pos: [0, ALT_FANTASMA, -DIST_PAREDE] },
-  { nome: 'Fantasma Leste (Tímido)',   tipo: 'timido',   pos: [DIST_PAREDE, ALT_FANTASMA, 0] },
-  { nome: 'Fantasma Sul (Sombra)',     tipo: 'sombra',   pos: [0, ALT_FANTASMA, DIST_PAREDE] },
-  { nome: 'Fantasma Oeste (Blindado)', tipo: 'blindado', pos: [-DIST_PAREDE, ALT_FANTASMA, 0] },
-].map(({ nome, tipo, pos }) => {
-  const f = new Fantasma({ tipo, nome });
-  f.position.set(...pos);
-  f.alturaBase = pos[1];
-  f.lookAt(0, pos[1], 0);              // +Z local apontando para o centro
+// Pool de 4: o Jogo dá a cada um o tipo (TIPOS em regras.js) e o quadro da sala atual
+// (no salão: Caçador no Norte, Tímido no Leste, Sombra no Sul e Blindado no Oeste).
+const fantasmas = SALAO.fantasmas.map((tipo) => {
+  const f = new Fantasma({ tipo });
   scene.add(f);
   return f;
 });
@@ -184,9 +179,9 @@ function posicionarTerceira(fator) {
 // Cada grupo pode ser ligado/desligado individualmente (teclas 1–5) para
 // mostrar a contribuição de cada fonte para a iluminação da cena.
 const GRUPOS_LUZ = [
-  { tecla: 'Digit1', nome: 'Ambiente (AmbientLight)',       luzes: [sala.luzes.ambiente] },
-  { tecla: 'Digit2', nome: 'Lustre (PointLight + sombra)',  luzes: [sala.luzes.lustre] },
-  { tecla: 'Digit3', nome: 'Arandelas (8 PointLights)',     luzes: sala.luzes.arandelas },
+  { tecla: 'Digit1', nome: 'Ambiente (AmbientLight)',       luzes: [luzes.ambiente] },
+  { tecla: 'Digit2', nome: 'Lustre (PointLight + sombra)',  luzes: [luzes.lustre.luz] },
+  { tecla: 'Digit3', nome: 'Arandelas (8 PointLights)',     luzes: luzes.velas.map((l) => l.luz) },
   { tecla: 'Digit4', nome: 'Lanterna (SpotLight + sombra)', luzes: [zelador.spot] },
   { tecla: 'Digit5', nome: 'Fantasmas (5 PointLights)',     luzes: [...fantasmas, chefe].map((f) => f.luz).filter(Boolean) },
 ];
@@ -447,7 +442,7 @@ function aplicarQualidade(q) {
   renderer.setPixelRatio(q === 'baixo' ? 1 : Math.min(window.devicePixelRatio, 2));
   renderer.shadowMap.enabled = q !== 'baixo';
   zelador.spot.castShadow = q !== 'baixo';
-  sala.luzes.lustre.castShadow = q === 'alto';
+  luzes.lustre.luz.castShadow = q === 'alto';
   scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
 }
 function mostrarOpcoes() { jogo.hud.mostrarTela('opcoes', { opcoes }); }
@@ -463,6 +458,7 @@ function voltarTela() {
 }
 const ACOES_TELA = {
   jogar: () => jogo.reiniciar(),
+  noite: () => jogo.iniciarNoite(),
   tutorial: () => jogo.iniciarTutorial(),
   sandbox: () => jogo.iniciarSandbox(),
   opcoes: mostrarOpcoes,
@@ -555,31 +551,9 @@ function direcaoRelativaACamera(frente, lado, saida) {
   return saida.set(frenteCam.x * frente - frenteCam.z * lado, 0, frenteCam.z * frente + frenteCam.x * lado);
 }
 
-// --------------------------------------------------------------- colisões
-const RAIO_ZELADOR = 0.35;
-function resolverColisoes(p) {
-  const L = sala.limites, m = RAIO_ZELADOR + 0.08;
-  p.x = THREE.MathUtils.clamp(p.x, L.minX + m, L.maxX - m);
-  p.z = THREE.MathUtils.clamp(p.z, L.minZ + m, L.maxZ - m);
-  for (const c of sala.colisores) {
-    if (c.tipo === 'circulo') {
-      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), min = c.r + RAIO_ZELADOR;
-      if (d < min && d > 1e-6) { p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min; }
-    } else {
-      const qx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX), qz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
-      const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
-      if (d < RAIO_ZELADOR && d > 1e-6) { p.x = qx + (dx / d) * RAIO_ZELADOR; p.z = qz + (dz / d) * RAIO_ZELADOR; }
-    }
-  }
-}
-
 // ------------------------------------------------------------------- jogo
 const som = new Som();
-const nomesQuadros = ['I. O Conde Sombrio', 'II. Floresta da Lua Cheia', 'III. Memento Mori', 'IV. Castelo da Tempestade'];
-const jogo = new Jogo({
-  scene, sala, zelador, fantasmas, chefe, som, opcoes, hud: new Hud(), resolverColisoes,
-  quadros: nomesQuadros.map((n) => sala.grupo.getObjectByName('Quadro: ' + n)),   // na ordem N, L, S, O
-});
+const jogo = new Jogo({ scene, salao: sala, luzes, zelador, fantasmas, chefe, som, opcoes, hud: new Hud() });
 
 // ----------------------------------------------------------- laço principal
 const mov = new THREE.Vector3();
@@ -615,12 +589,13 @@ function quadro(agora) {
 
   if (!jogo.parado) {
     zelador.atualizar(dt, tempo);
-    sala.atualizar(dt, tempo);
+    jogo.sala.atualizar(dt, tempo);
+    luzes.atualizar(dt, tempo);
   }
   // orçamento de luzes: só as arandelas mais próximas do zelador ficam acesas
   if ((acumLuzes += dt) >= REGRAS.INTERVALO_LUZES) {
     acumLuzes = 0;
-    sala.acenderProximas(zelador.position, REGRAS.ARANDELAS_ACESAS);
+    luzes.acenderProximas(zelador.position, REGRAS.ARANDELAS_ACESAS);
   }
 
   if (modo === 'terceira') posicionarTerceira(1 - Math.exp(-dt * 6));
@@ -640,7 +615,7 @@ function quadro(agora) {
 
   renderizarComLuzes(() => renderer.render(scene, camAtiva));   // aplica viewMatrix + projectionMatrix da câmera ativa
   // ameaça fora da tela: sussurro posicional e setas na borda
-  som.atualizarSussurros(jogo.todos, camAtiva, jogo.jogando);
+  som.atualizarSussurros(jogo.pool, camAtiva, jogo.jogando);   // o pool todo: os inativos fecham o sussurro
   jogo.hud.setasBorda(jogo.todos, zelador, camAtiva, jogo.jogando);
   camera.position.sub(tremorCam);
   if (painelMatrizes.classList.contains('visivel')) atualizarMatrizes();

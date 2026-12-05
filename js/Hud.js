@@ -70,8 +70,9 @@ export class Hud {
 
   atualizar(j) {
     this.#definir('hud-pontos', 'text', String(j.pontos));
-    this.#definir('hud-tempo', 'text', j.treino ? '∞' : formatarTempo(j.tempoRestante));
-    this.#definir('hud-tempo', 'class', !j.treino && segundosExibidos(j.tempoRestante) <= 10 && !j.chefeCapturado ? 'alerta' : '');
+    // na Noite não há cronômetro: o lugar mostra a sala atual
+    this.#definir('hud-tempo', 'text', j.noite ? j.noite.rotulo : j.treino ? '∞' : formatarTempo(j.tempoRestante));
+    this.#definir('hud-tempo', 'class', !j.treino && !j.noite && segundosExibidos(j.tempoRestante) <= 10 && !j.chefeCapturado ? 'alerta' : '');
     this.#definir('hud-modo', 'text', j.tutorial ? 'PRIMEIRA NOITE' : j.sandbox ? `SANDBOX${j.congelado ? ' · congelado' : ''}` : '');
     const v = Math.max(0, j.vida) / R.VIDA_MAX;
     this.#definir('hud-vida', 'width', (v * 100).toFixed(1) + '%');
@@ -104,6 +105,9 @@ export class Hud {
     this.#definir('vinheta', 'opacity', j.flashDano.toFixed(2));
   }
 
+  // Tela preta da troca de sala: a de 0 (sem) a 1 (toda escura)
+  escurecer(a) { $('transicao').style.opacity = a; }
+
   // Frase do tutorial (substitui as mensagens do HUD enquanto ele roda); null esconde
   dica(texto) {
     const el = $('tutorial');
@@ -132,11 +136,12 @@ export class Hud {
         e, quando todos forem capturados, o <b>Fantasma Chefe</b> desperta.</p>
         <div class="botoes">
           <button data-acao="tutorial" class="${destaque}">Primeira noite<small>tutorial jogável</small></button>
+          <button data-acao="noite">Noite<small>3 alas e o Chefe, sala por sala</small></button>
           <button data-acao="jogar">Desafio rápido<small>${R.TEMPO_PARTIDA} s · Enter</small></button>
           <button data-acao="sandbox">Sandbox<small>sem tempo e sem dano · B</small></button>
           <button data-acao="opcoes">Opções<small>som, acessibilidade, controles</small></button>
         </div>
-        ${d.recorde ? `<p class="recorde">Recorde: ${d.recorde}</p>` : ''}
+        ${d.recorde || d.recordeNoite ? `<p class="recorde">Recorde: ${d.recorde} no Desafio · ${d.recordeNoite} na Noite</p>` : ''}
         <details>
           <summary>Como jogar</summary>
           <div class="colunas">

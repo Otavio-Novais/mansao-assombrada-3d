@@ -40,7 +40,7 @@ A pasta `dist/` usa caminhos relativos e pode ser publicada em qualquer subdiret
 
 | Tecla | Ação |
 |---|---|
-| Enter / clique na tela | começar o desafio rápido, continuar (pausa) ou jogar de novo; no menu, os botões escolhem o modo (Primeira noite, Desafio rápido, Sandbox) |
+| Enter / clique na tela | começar o desafio rápido, continuar (pausa) ou jogar de novo; no menu, os botões escolhem o modo (Primeira noite, Noite, Desafio rápido, Sandbox) |
 | W A S D / setas | mover o zelador (com colisão nas paredes e móveis) |
 | Mouse / Q E | girar o zelador (mira da lanterna); o clique trava o cursor (Pointer Lock) |
 | Clique / Espaço (segurar) | aspirador: suga o fantasma atordoado que estiver no cone da lanterna |
@@ -133,6 +133,10 @@ Nenhuma imagem externa é carregada: todas as texturas são geradas em tempo de 
 
 Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`](js/regras.js) (constantes e cálculo vetorial do cone da lanterna). Detalhes e mapeamento dos requisitos em [Entrega 05](entregas/entrega5.md).
 
+**Dois modos.** O **Desafio rápido** é a partida de 60 s no salão descrita abaixo. A **Noite** ([`js/noites.js`](js/noites.js)) é sala por sala: três alas com três salas cada (Biblioteca, Galeria e Quartos) e, por fim, o salão de baile do Chefe. Cada sala tem de 2 a 4 quadros, cada um com um fantasma; quando todos são capturados, a porta de saída se abre (as folhas giram e o vão se ilumina) e, ao chegar nela, a tela escurece, a sala seguinte é montada e o zelador entra pela porta do outro lado. Na Noite não há cronômetro (o lugar dele no HUD mostra a sala); vence-se capturando o Chefe e perde-se se a vida acabar. O recorde da Noite é guardado à parte, e a nota não leva o tempo em conta.
+
+**Uma sala por vez:** `criarSala(config, luzes)` ([`js/Sala.js`](js/Sala.js)) monta piso, teto, paredes, quadros, arandelas, portas, mobília (catálogo `MOVEIS`) e lustre a partir de uma configuração; `SALAO` é o salão de sempre. As **luzes são um pool fixo** (`criarLuzes`: ambiente, lustre com sombra e 8 arandelas) criado uma vez: ao ativar uma sala, as luzes passam (são reparentadas) para as luminárias dela e as que sobram ficam com intensidade zero, então o número de luzes da cena nunca muda. Os **4 fantasmas também são um pool**: a cada sala recebem o tipo e o quadro (`Fantasma.definirTipo`); os que sobram ficam fora de jogo, com a luz em zero. Ao sair de uma sala da Noite, `dispose()` libera as geometrias, materiais e texturas dela; o salão nunca é descartado (só escondido), por isso as teclas de inspeção da apresentação continuam apontando para ele.
+
 **Partida:** cada quadro brilha e libera seu fantasma (Norte em 1 s, Leste em 3,5 s, Sul em 6 s, Oeste em 8,5 s). Os fantasmas perseguem o zelador e descem até a altura dele ao se aproximar. Depois da 4ª captura, o **Fantasma Chefe** sobe do tapete central.
 
 **Captura vetorial**, calculada no plano XZ a cada quadro:
@@ -186,7 +190,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 ```
 index.html          HUD (o Three.js vem do npm; ver package.json e vite.config.js)
 tests/              testes das regras puras (node --test)
-js/main.js          renderizador, câmeras, projeção, luzes, entrada, colisões, laço principal
+js/main.js          renderizador, câmeras, projeção, entrada, laço principal
 js/Jogo.js          jogabilidade: estados da partida, comportamento dos fantasmas, captura, dano, gemas, pontuação, vitória/derrota
 js/coordenadas.js   conversão Three.js (Y para cima) ⇄ mapa (X Leste, Y Norte, Z altura)
 js/regras.js        constantes do jogo, teste do cone (produto escalar) e placar final (sem Three.js)
@@ -197,9 +201,10 @@ js/icones.js        formas dos ícones dos fantasmas (Canvas 2D e SVG)
 js/Tutorial.js      passos do tutorial "Primeira noite"
 js/Hud.js           placar, cronômetro, vida, alvo da sucção, mensagens e telas de menu/pausa/fim
 js/Som.js           efeitos sonoros sintetizados (Web Audio API)
-js/Sala.js          salão: piso, teto, paredes, quadros, porta, colunas, mobília, lustre, luzes
+js/Sala.js          salas montadas por configuração (SALAO = o salão): paredes, quadros, portas, mobília, lustre; pool fixo de luzes
+js/noites.js        as salas da Noite (3 alas × 3 salas + a sala do Chefe)
 js/Zelador.js       personagem principal
-js/Fantasma.js      inimigo reutilizável (4 instâncias + Chefe)
+js/Fantasma.js      inimigo reutilizável (pool de 4, com o tipo trocado a cada sala, + Chefe)
 js/texturas.js      texturas procedurais (Canvas 2D), UV em metros e mapas de relevo
 js/inspecaoTexturas.js  grade UV, liga/desliga do relevo, layouts UV e exportação (.zip)
 texturas/           imagens usadas como textura (PNG exportado pela tecla X)

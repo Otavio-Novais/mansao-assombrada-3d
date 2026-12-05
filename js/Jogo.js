@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { REGRAS as R, TIPOS, analisarMira, placarFinal, notaFinal, segundosExibidos, definirAnguloCone } from './regras.js';
 import { ParticulasSuccao } from './Particulas.js';
 import { Tutorial, tutorialFeito } from './Tutorial.js';
+import { criarSala } from './Sala.js';
+import { SALAS_DA_NOITE } from './noites.js';
 
 const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
@@ -9,6 +11,15 @@ const _bocal = new THREE.Vector3();
 const GEO_GEMA = new THREE.OctahedronGeometry(0.17);
 const COR_PUXAO_CERTO = new THREE.Color(0x7cff9e);
 const sortear = ([a, b]) => a + Math.random() * (b - a);
+const _quat = new THREE.Quaternion();
+
+// Rota de um fantasma que sai de um quadro: começa na tela (origem) e avança
+// para dentro da sala até `saida`, na altura ALTURA_FANTASMA.
+function rotaDoQuadro(quadro, origem, saida) {
+  const n = new THREE.Vector3(0, 0, 1).applyQuaternion(quadro.getWorldQuaternion(_quat));   // para dentro da sala
+  quadro.getWorldPosition(origem).addScaledVector(n, R.DENTRO_QUADRO);
+  saida.copy(origem).addScaledVector(n, R.SAIDA_QUADRO).setY(R.ALTURA_FANTASMA);
+}
 // gira o ângulo a em direção a b, no máximo `max` rad (pelo caminho mais curto)
 function girarPara(a, b, max) {
   const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -23,24 +34,27 @@ function geometriaSeta() {
   return new THREE.ShapeGeometry(s).rotateX(Math.PI / 2);   // +Y da forma → +Z do mundo, deitada no chão
 }
 
-function lerRecorde() {
-  try { return Number(localStorage.getItem('mansao_recorde')) || 0; } catch { return 0; }
+// recorde de cada modo: Desafio rápido (60 s) e Noite
+const CHAVE_RECORDE = { desafio: 'mansao_recorde', noite: 'mansao_recorde_noite' };
+function lerRecorde(modo) {
+  try { return Number(localStorage.getItem(CHAVE_RECORDE[modo])) || 0; } catch { return 0; }
 }
-function salvarRecorde(v) {
-  try { localStorage.setItem('mansao_recorde', String(v)); } catch { /* sem armazenamento */ }
+function salvarRecorde(modo, v) {
+  try { localStorage.setItem(CHAVE_RECORDE[modo], String(v)); } catch { /* sem armazenamento */ }
 }
 
 export class Jogo {
-  constructor({ scene, sala, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes }) {
-    Object.assign(this, { scene, sala, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes });
-    this.todos = [...fantasmas, chefe];
+  // salao: a sala do Desafio rápido, Sandbox e tutorial (nunca descartada);
+  // luzes: pool fixo de luzes (Sala.criarLuzes); fantasmas: pool de 4, reconfigurado por sala
+  constructor({ scene, salao, luzes, zelador, fantasmas, chefe, hud, som, opcoes }) {
+    Object.assign(this, { scene, salao, luzes, zelador, fantasmas, chefe, hud, som, opcoes });
+    this.pool = [...fantasmas, chefe];   // todos os fantasmas que existem na cena
+    this.ativos = fantasmas;             // os da sala atual (um por quadro)
+    this.todos = [...fantasmas, chefe];  // ativos + Chefe
+    this.sala = salao;
+    salao.ativar();
 
-    // Rota de cada fantasma: sai de dentro do quadro (na parede) e para a 8,2 m do centro.
-    fantasmas.forEach((f, i) => {
-      const saida = f.position.clone();
-      const origem = saida.clone().setY(0).setLength(9.75).setY(3.25);   // centro da tela do quadro
-      f.jg = { origem, saida, liberarEm: R.LIBERACAO[i], quadro: quadros[i] };
-    });
+    for (const f of fantasmas) f.jg = { origem: new THREE.Vector3(), saida: new THREE.Vector3(), liberarEm: Infinity, quadro: null };
     chefe.jg = { origem: new THREE.Vector3(0, -1.2, 0), saida: new THREE.Vector3(0, 2.8, 0), liberarEm: Infinity, quadro: null };
     chefe.jg.origem0 = chefe.jg.origem.clone();   // o Chefe sobe do chão; na fase C sai pelos quadros
     chefe.jg.saida0 = chefe.jg.saida.clone();
@@ -51,7 +65,7 @@ export class Jogo {
 
     // seta da direção de puxão (uma por fantasma; só a visibilidade muda durante o jogo)
     const geoSeta = geometriaSeta();
-    for (const f of this.todos) {
+    for (const f of this.pool) {
       const seta = new THREE.Mesh(geoSeta, new THREE.MeshBasicMaterial({
         color: f.cor, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
       seta.name = 'Seta de puxão: ' + f.name;
@@ -68,7 +82,10 @@ export class Jogo {
     this.empurraoPendente = new THREE.Vector3();   // aplicado depois da pausa de impacto
     this.puxao = new THREE.Vector3();
     this.dirEsquiva = new THREE.Vector3();
-    this.recorde = lerRecorde();
+    this.modo = 'desafio';          // 'desafio' (60 s, no salão) ou 'noite' (sala por sala)
+    this.recorde = lerRecorde('desafio');
+    this.noite = null;              // Noite em andamento: { i, rotulo }
+    this.transicao = null;          // troca de sala em andamento: { t, destino, trocou }
     this.sandbox = false;
     this.tutorial = null;           // Tutorial em andamento ("Primeira noite")
     this.congelado = false;         // Sandbox: fantasmas param de se mover (tecla F)
@@ -86,7 +103,9 @@ export class Jogo {
   // Sandbox e tutorial: sem cronômetro, sem perder vida e sem fim de partida
   get treino() { return this.sandbox || !!this.tutorial; }
 
-  mostrarMenu() { this.hud.mostrarTela('menu', { recorde: this.recorde, tutorialFeito: tutorialFeito() }); }
+  mostrarMenu() {
+    this.hud.mostrarTela('menu', { recorde: lerRecorde('desafio'), recordeNoite: lerRecorde('noite'), tutorialFeito: tutorialFeito() });
+  }
 
   #sairDoTutorial() {
     this.tutorial = null;
@@ -97,13 +116,16 @@ export class Jogo {
   // Enter / clique na tela: começa, continua ou reinicia
   acaoPrincipal() {
     this.som.iniciar();
-    if (this.estado === 'menu' || this.estado === 'vitoria' || this.estado === 'derrota') this.reiniciar();
+    if (this.estado === 'menu') this.reiniciar();
+    else if (this.estado === 'vitoria' || this.estado === 'derrota') this.modo === 'noite' ? this.iniciarNoite() : this.reiniciar();
     else if (this.estado === 'pausa') this.continuar();
   }
 
+  // Desafio rápido: 60 s no salão
   reiniciar() {
     this.som.iniciar();
     this.sandbox = false;
+    this.modo = 'desafio';
     this.#sairDoTutorial();
     this.#resetar();
     this.estado = 'jogando';
@@ -113,10 +135,93 @@ export class Jogo {
     this.som.tocarMusica(true);
   }
 
+  // ------------------------------------------------------------ noite
+  // Uma Noite: as salas de noites.js, uma por vez, sem cronômetro
+  iniciarNoite() {
+    this.som.iniciar();
+    this.sandbox = false;
+    this.#sairDoTutorial();
+    this.modo = 'noite';
+    this.#resetar();
+    this.noite = { i: 0, rotulo: '' };
+    this.#irParaSala(0);
+    this.estado = 'jogando';
+    this.hud.esconderTela();
+    this.som.inicio();
+    this.som.tocarMusica(true);
+  }
+
+  // monta a sala i da Noite (a anterior é descartada) e põe o zelador na porta de entrada
+  #irParaSala(i) {
+    const { ala, n, total, config } = SALAS_DA_NOITE[i];
+    this.noite.i = i;
+    this.noite.rotulo = config.chefe ? config.nome : `${config.nome} ${n}/${total}`;
+    this.#entrarSala(criarSala(config, this.luzes));
+    this.hud.mensagem(`${ala} · ${config.nome}`, 2.4);
+  }
+
+  // Troca a sala da cena: a nova recebe as luzes do pool antes de a antiga sair,
+  // então o número de luzes nunca muda. O salão só é escondido; as outras, descartadas.
+  #trocarSala(nova) {
+    const antiga = this.sala;
+    if (!nova.grupo.parent) this.scene.add(nova.grupo);
+    nova.grupo.visible = true;
+    nova.ativar();
+    if (antiga !== nova) {
+      if (antiga === this.salao) antiga.grupo.visible = false;
+      else { this.scene.remove(antiga.grupo); antiga.dispose(); }
+    }
+    this.sala = nova;
+  }
+
+  // Põe a sala em cena com os seus fantasmas (um por quadro) e o zelador na entrada
+  #entrarSala(sala) {
+    this.#trocarSala(sala);
+    const tipos = sala.config.fantasmas;
+    this.ativos = this.fantasmas.slice(0, tipos.length);
+    this.todos = [...this.ativos, this.chefe];
+    this.fantasmas.forEach((f, i) => {
+      const g = f.jg;
+      g.dir = new THREE.Vector3();
+      if (i >= tipos.length) {      // fantasma do pool sem quadro nesta sala: fora de jogo, luz em zero
+        g.estado = 'inativo'; g.liberarEm = Infinity; g.seta.visible = false;
+        f.aspirado = false; f.mostrarCorpo(false);
+        if (f.luz) f.luz.intensity = 0;
+        return;
+      }
+      f.definirTipo(tipos[i]);
+      g.seta.material.color.copy(f.cor);
+      g.quadro = sala.quadros[i];
+      rotaDoQuadro(g.quadro, g.origem, g.saida);
+      this.#reporFantasma(f, this.relogio + R.LIBERACAO[i]);
+    });
+    this.chefe.jg.dir = new THREE.Vector3();
+    this.#reporFantasma(this.chefe, Infinity);
+    this.chefeEm = Infinity;
+
+    const z = this.zelador, ini = sala.config.inicio, e = sala.entrada;
+    if (ini) { z.position.set(ini.x, 0, ini.z); z.rotation.y = ini.yaw; }
+    else { z.position.copy(e.pos).addScaledVector(e.normal, R.ENTRAR_SALA); z.rotation.y = Math.atan2(e.normal.x, e.normal.z); }
+    z.velocidade = 0;
+    for (const gm of this.gemas) this.scene.remove(gm.malha);
+    this.gemas = [];
+    this.particulas.limpar();
+  }
+
+  // Escurece a tela, troca de sala no meio e clareia de novo (o jogo fica parado)
+  #atualizarTransicao(dt) {
+    const tr = this.transicao, D = R.DURACAO_TRANSICAO;
+    tr.t += dt;
+    if (!tr.trocou && tr.t >= D) { tr.trocou = true; this.#irParaSala(tr.destino); }
+    this.hud.escurecer(tr.t < D ? tr.t / D : Math.max(0, 2 - tr.t / D));
+    if (tr.t >= 2 * D) this.transicao = null;
+  }
+
   // ------------------------------------------------------------ sandbox
   iniciarSandbox() {
     this.som.iniciar();
     this.#sairDoTutorial();
+    this.modo = 'desafio';
     this.sandbox = true;
     this.#resetar();
     this.estado = 'jogando';
@@ -131,6 +236,7 @@ export class Jogo {
   iniciarTutorial() {
     this.som.iniciar();
     this.sandbox = false;
+    this.modo = 'desafio';
     this.#resetar();
     for (const f of this.todos) f.jg.liberarEm = Infinity;
     this.tutorial = new Tutorial(this);
@@ -167,6 +273,7 @@ export class Jogo {
 
   voltarAoMenu() {
     this.sandbox = false;
+    this.modo = 'desafio';
     this.#sairDoTutorial();
     this.#resetar();
     this.estado = 'menu';
@@ -251,9 +358,14 @@ export class Jogo {
     this.#brilhoQuadro(f, 0);
   }
 
+  // Nova partida no salão (a Noite troca de sala logo depois, em #irParaSala)
   #resetar() {
     const z = this.zelador;
     this.congelado = false;
+    this.noite = null;
+    this.transicao = null;
+    this.hud.escurecer(0);
+    this.recorde = lerRecorde(this.modo);
     this.tempoRestante = R.TEMPO_PARTIDA + (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0);
     this.relogio = 0;                 // s desde o início da partida
     this.vida = R.VIDA_MAX;
@@ -279,19 +391,11 @@ export class Jogo {
     this.puxao.set(0, 0, 0);
 
     this.#aplicarCone();
-    z.position.set(0, 0, 3);
-    z.rotation.y = Math.PI;           // olhando para o Norte
     z.succao = false;
-    z.velocidade = 0;
     this.malhasZelador.forEach((m) => (m.visible = true));
     z.contorno.visible = false;
 
-    this.fantasmas.forEach((f, i) => { f.jg.dir = new THREE.Vector3(); this.#reporFantasma(f, R.LIBERACAO[i]); });
-    this.chefe.jg.dir = new THREE.Vector3();
-    this.#reporFantasma(this.chefe, Infinity);
-    for (const gm of this.gemas) this.scene.remove(gm.malha);
-    this.gemas = [];
-    this.particulas.limpar();
+    this.#entrarSala(this.salao);     // zelador no centro, olhando para o Norte
     this.som.aspirador(false, false);
   }
 
@@ -310,17 +414,18 @@ export class Jogo {
     this.alvo = null;
     this.som.aspirador(false, false);
     for (const f of this.todos) f.aspirado = false;
+    const noite = this.modo === 'noite';
     const placar = placarFinal({
       capturas: this.capturas, chefe: this.chefeCapturado, gemas: this.gemasColetadas, perfeitas: this.perfeitas,
-      tempoRestante: this.tempoRestante, venceu,
+      tempoRestante: noite ? 0 : this.tempoRestante, venceu,
     });
     this.pontos = placar.total;
     const novoRecorde = placar.total > this.recorde;
-    if (novoRecorde) { this.recorde = placar.total; salvarRecorde(placar.total); }
+    if (novoRecorde) { this.recorde = placar.total; salvarRecorde(this.modo, placar.total); }
     this.som.pausarMusica();
     venceu ? this.som.vitoria() : this.som.derrota();
     const nota = venceu ? notaFinal({
-      tempoRestante: this.tempoRestante - (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0),
+      tempoRestante: noite ? null : this.tempoRestante - (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0),
       vidaPerdida: this.vidaPerdida, perfeitas: this.perfeitas,
       capturas: this.capturas + (this.chefeCapturado ? 1 : 0),
     }) : null;
@@ -351,8 +456,10 @@ export class Jogo {
       return;
     }
 
+    if (this.transicao) { this.#atualizarTransicao(dt); this.hud.atualizar(this); return; }
+
     this.relogio += dt;
-    if (!this.chefeCapturado && !this.treino) this.tempoRestante -= dt;
+    if (!this.chefeCapturado && !this.treino && !this.noite) this.tempoRestante -= dt;
     this.invulneravel = Math.max(0, this.invulneravel - dt);
     this.tremor = Math.max(0, this.tremor - dt * 2.2);
     this.flashDano = Math.max(0, this.flashDano - dt * 1.8);
@@ -369,6 +476,10 @@ export class Jogo {
     if (this.relogio >= this.chefeEm) { this.chefeEm = Infinity; this.#despertarChefe(); }
 
     this.#piscarArandelas();
+    // Noite: com a porta de saída aberta, chegar perto dela leva à próxima sala
+    const porta = this.sala.saida;
+    if (this.noite && this.sala.saidaAberta && this.zelador.position.distanceTo(porta.pos) < R.DIST_PORTA)
+      this.transicao = { t: 0, destino: this.noite.i + 1, trocou: false };
     this.#atualizarGemas(dt, t, true);
     this.particulas.atualizar(dt, this.#posBocal());
     this.som.aspirador(entrada.succao, !!this.alvo);
@@ -385,13 +496,13 @@ export class Jogo {
 
     // tique-taque nos últimos 10 s
     const s = segundosExibidos(this.tempoRestante);
-    if (s <= 10 && s < this.ultimoTique && !this.chefeCapturado) { this.ultimoTique = s; if (s > 0) this.som.tique(); }
+    if (!this.noite && s <= 10 && s < this.ultimoTique && !this.chefeCapturado) { this.ultimoTique = s; if (s > 0) this.som.tique(); }
 
     // fim de jogo (não existe no Sandbox nem no tutorial)
     if (this.treino) { /* sem vitória nem derrota */ }
     else if (this.relogio >= this.fimEm) this.#fim(true, 'Todos os fantasmas foram capturados!');
     else if (this.vida <= 0) this.#fim(false, 'O zelador desmaiou de susto — a vida chegou a zero.');
-    else if (this.tempoRestante <= 0) { this.tempoRestante = 0; this.#fim(false, 'O tempo acabou — os fantasmas dominaram a mansão.'); }
+    else if (!this.noite && this.tempoRestante <= 0) { this.tempoRestante = 0; this.#fim(false, 'O tempo acabou — os fantasmas dominaram a mansão.'); }
 
     this.hud.atualizar(this);
   }
@@ -430,7 +541,7 @@ export class Jogo {
 
     if (desloc.lengthSq() > 0) {
       z.position.add(desloc);
-      this.resolverColisoes(z.position);
+      this.sala.colidir(z.position, R.RAIO_ZELADOR);
     }
     const andando = e.dir.lengthSq() > 0 || this.esquiva > 0;
     z.velocidade = damp(z.velocidade, andando ? 1 : 0, 10, dt);
@@ -485,9 +596,14 @@ export class Jogo {
       this.pontos += R.PONTOS_FANTASMA;
       this.#criarGema(f);
       this.hud.mensagem(`${f.name} capturado! +${R.PONTOS_FANTASMA}${extra}`, 1.8, 'pontos');
-      if (!this.tutorial && this.capturas === this.fantasmas.length && this.chefe.jg.estado === 'oculto') {
+      const salaLimpa = this.ativos.every((x) => x.jg.estado === 'capturado' || x.jg.estado === 'contido');
+      if (this.tutorial || !salaLimpa) { /* ainda há fantasmas na sala */ }
+      else if (this.sala.config.chefe && this.chefe.jg.estado === 'oculto') {
         this.chefeEm = this.relogio + R.ATRASO_CHEFE;
         setTimeout(() => this.jogando && this.hud.mensagem('Algo desperta no centro do salão...', 1.6), 500);
+      } else if (this.sala.saida && !this.sala.saidaAberta) {
+        this.sala.abrirSaida();
+        setTimeout(() => this.jogando && this.hud.mensagem('A porta se abriu! Siga para a próxima sala', 2.2), 600);
       }
     }
   }
@@ -495,15 +611,15 @@ export class Jogo {
   // ------------------------------------------------------------ Chefe em três fases
   #restaurarLuzes() {
     this.luzesApagadas = false;
-    this.sala.lustre.ligada = true;
-    for (const l of this.sala.velas) l.ligada = true;
+    this.luzes.lustre.ligada = true;
+    for (const l of this.luzes.velas) l.ligada = true;
   }
 
   // Fases B e C: lustre apagado e arandelas piscando devagar (menos de 3 vezes por segundo)
   #piscarArandelas() {
     if (!this.luzesApagadas) return;
     const hz = this.opcoes.reduzirPiscadas ? R.PISCA_FASE_B_REDUZIDO : R.PISCA_FASE_B;
-    this.sala.velas.forEach((l, i) => (l.ligada = Math.sin(2 * Math.PI * hz * this.relogio + i * 1.7) > 0));
+    this.luzes.velas.forEach((l, i) => (l.ligada = Math.sin(2 * Math.PI * hz * this.relogio + i * 1.7) > 0));
   }
 
   // Troca de fase pelo HP: rugido, tremor de câmera e INVULNERAVEL_FASE s sem atordoar nem aspirar.
@@ -521,7 +637,7 @@ export class Jogo {
     this.som.rugido();
     if (nova === 'B') {
       this.luzesApagadas = true;
-      this.sala.lustre.ligada = false;
+      this.luzes.lustre.ligada = false;
       this.hud.mensagem('O CHEFE APAGOU AS LUZES!', 2.2, 'chefe');
     } else {
       this.#iniciarTeleporte(f, g);   // a fase C começa com ele mergulhando num quadro
@@ -530,13 +646,13 @@ export class Jogo {
     return true;
   }
 
-  // Fase C: o Chefe entra no chão/quadro e sai por outro quadro, sorteado (diferente do último)
+  // Fase C: o Chefe entra no chão/quadro e sai por outro quadro da sala, sorteado (diferente do último)
   #iniciarTeleporte(f, g) {
-    const livres = this.fantasmas.filter((x) => x.jg.quadro !== g.quadro);
-    const ref = livres[Math.floor(Math.random() * livres.length)].jg;
-    g.quadro = ref.quadro;
-    g.origem.copy(ref.origem);
-    g.saida.copy(ref.saida).setY(g.saida0.y);
+    const livres = this.sala.quadros.filter((q) => q !== g.quadro);
+    if (!livres.length) return;
+    g.quadro = livres[Math.floor(Math.random() * livres.length)];
+    rotaDoQuadro(g.quadro, g.origem, g.saida);
+    g.saida.setY(g.saida0.y);
     g.estado = 'sumindo'; g.t = 0;
     f.aspirado = false;
     g.seta.visible = false;
@@ -658,9 +774,9 @@ export class Jogo {
     const perto = f.chefe ? 2.0 : 1.25, longe = f.chefe ? 2.8 : 2.2;
     const alvoY = g.estado === 'recuando' ? longe : lerp(perto, longe, smoothstep(d, 1.5, 5));
     f.alturaBase = damp(f.alturaBase, alvoY, 3, dt);
-    const lim = R.LIMITE_SALA - (f.chefe ? 0.6 : 0);
-    f.position.x = clamp(f.position.x, -lim, lim);
-    f.position.z = clamp(f.position.z, -lim, lim);
+    const L = this.sala.limites, m = R.MARGEM_FANTASMA + (f.chefe ? 0.6 : 0);
+    f.position.x = clamp(f.position.x, L.minX + m, L.maxX - m);
+    f.position.z = clamp(f.position.z, L.minZ + m, L.maxZ - m);
 
     // Sombra: quase invisível fora da luz; perto do zelador, um fio de partículas o denuncia
     if (f.tipo === 'sombra') {
