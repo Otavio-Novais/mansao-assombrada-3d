@@ -803,6 +803,64 @@ export function texturaLencol() {
   return paraTextura(c, { nome: 'lencol', repetir: true });
 }
 
+// MOEDA — face cunhada: ouro em gradiente, aro em relevo, fantasminha e estrelas
+export function texturaMoeda() {
+  const S = 256, C = S / 2;
+  const [c, g] = criarCanvas(S, S);
+  const ouro = g.createRadialGradient(C * 0.8, C * 0.7, 10, C, C, C);
+  ouro.addColorStop(0, '#fff1b8'); ouro.addColorStop(0.55, '#e7b64c'); ouro.addColorStop(1, '#9a6618');
+  g.fillStyle = ouro; g.fillRect(0, 0, S, S);
+  // aro: anel claro em cima/esquerda e escuro embaixo/direita (luz rasante)
+  const aro = (r, w, claro, escuro) => {
+    g.lineWidth = w;
+    g.strokeStyle = escuro; g.beginPath(); g.arc(C + 2, C + 2, r, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = claro; g.beginPath(); g.arc(C - 1, C - 1, r, 0, Math.PI * 2); g.stroke();
+  };
+  aro(C - 10, 12, 'rgba(255,245,200,0.9)', 'rgba(90,55,10,0.8)');
+  // perolado: contas ao redor
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2, x = C + Math.cos(a) * (C - 28), y = C + Math.sin(a) * (C - 28);
+    g.fillStyle = 'rgba(110,70,15,0.7)'; g.beginPath(); g.arc(x + 1, y + 1, 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,240,190,0.9)'; g.beginPath(); g.arc(x - 0.5, y - 0.5, 2.4, 0, Math.PI * 2); g.fill();
+  }
+  // fantasminha cunhado: sombra deslocada + corpo claro + olhos
+  const fantasma = (dx, dy, cor) => {
+    g.fillStyle = cor; g.beginPath();
+    g.moveTo(C - 42 + dx, C + 46 + dy);
+    g.lineTo(C - 42 + dx, C - 6 + dy);
+    g.arc(C + dx, C - 6 + dy, 42, Math.PI, 0);
+    g.lineTo(C + 42 + dx, C + 46 + dy);
+    for (let k = 0; k < 4; k++) {   // barra ondulada
+      const x0 = C + 42 - k * 21 + dx;
+      g.quadraticCurveTo(x0 - 5, C + 32 + dy, x0 - 10.5, C + 40 + dy);
+      g.quadraticCurveTo(x0 - 16, C + 50 + dy, x0 - 21, C + 46 + dy);
+    }
+    g.closePath(); g.fill();
+  };
+  fantasma(3, 3, 'rgba(100,60,10,0.75)');
+  fantasma(0, 0, '#f6d27a');
+  g.fillStyle = '#8a5a14';
+  for (const x of [-15, 15]) { g.beginPath(); g.ellipse(C + x, C - 8, 6, 9, 0, 0, Math.PI * 2); g.fill(); }
+  // estrelinhas
+  const estrela = (x, y, r) => {
+    g.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    g.closePath(); g.fill();
+  };
+  g.fillStyle = 'rgba(100,60,10,0.7)'; estrela(C - 58, C - 44, 9); estrela(C + 60, C - 40, 7);
+  g.fillStyle = '#fff0b0'; estrela(C - 59, C - 45, 8); estrela(C + 59, C - 41, 6);
+  return paraTextura(c, { nome: 'moeda' });
+}
+
+// MOEDA (borda) — serrilha: listras verticais claras e escuras (repetida ao redor)
+export function texturaSerrilha() {
+  const [c, g] = criarCanvas(16, 16);
+  g.fillStyle = '#c99430'; g.fillRect(0, 0, 16, 16);
+  g.fillStyle = '#7a4c10'; g.fillRect(0, 0, 4, 16);
+  g.fillStyle = '#ffe49a'; g.fillRect(8, 0, 3, 16);
+  return paraTextura(c, { nome: 'moeda_serrilha', repetir: true });
+}
+
 // COURO — grão irregular, vincos e arranhões (botas e cinto)
 export function texturaCouro() {
   const S = 256;

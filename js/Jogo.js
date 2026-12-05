@@ -5,13 +5,22 @@ import { Tutorial, tutorialFeito } from './Tutorial.js';
 import { criarSala } from './Sala.js';
 import { SALAS_DA_NOITE } from './noites.js';
 import { carregarProgresso, ganharMoeda } from './progresso.js';
+import { texturaMoeda, texturaSerrilha, comRepeticao, materialTexturizado } from './texturas.js';
 
 const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
 const _bocal = new THREE.Vector3();
 const GEO_GEMA = new THREE.OctahedronGeometry(0.17);
-const GEO_MOEDA = new THREE.CylinderGeometry(0.15, 0.15, 0.035, 20).rotateX(Math.PI / 2);   // em pé, girando
-const COR_GEMA_LENCOL = new THREE.Color(0xffffff), COR_MOEDA = new THREE.Color(0xffc83a);
+const GEO_MOEDA = new THREE.CylinderGeometry(0.16, 0.16, 0.04, 40).rotateX(Math.PI / 2);   // em pé, girando
+const COR_GEMA_LENCOL = new THREE.Color(0xffffff);
+// materiais da moeda, compartilhados por todas (grupos do cilindro: borda, face, verso)
+const MAT_MOEDA = (() => {
+  const face = texturaMoeda(), serrilha = comRepeticao(texturaSerrilha(), 48, 1);
+  face.center.set(0.5, 0.5); face.rotation = Math.PI / 2;   // as tampas do cilindro deitado giram a imagem: endireita o desenho
+  const metal = { metalness: 0.35, roughness: 0.35, emissive: 0xffc04a, emissiveIntensity: 0.35 };
+  const faceMat = materialTexturizado(face, { ...metal, emissiveMap: face, relevo: 1.2 });
+  return [materialTexturizado(serrilha, { ...metal, emissiveMap: serrilha }), faceMat, faceMat];
+})();
 const _vela = new THREE.Vector3();
 const COR_PUXAO_CERTO = new THREE.Color(0x7cff9e);
 const sortear = ([a, b]) => a + Math.random() * (b - a);
@@ -1000,9 +1009,9 @@ export class Jogo {
   // ------------------------------------------------------------ gemas (coleta)
   // gema (ou moeda) que cai de onde estava o fantasma / lençol e fica girando no chão
   #criarGema(f, moeda = false) {
-    const cor = moeda ? COR_MOEDA : f.cor;
-    const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, new THREE.MeshStandardMaterial({
-      color: cor, emissive: cor, emissiveIntensity: moeda ? 0.6 : 1.1, metalness: moeda ? 0.9 : 0.3, roughness: 0.15,
+    const cor = moeda ? MAT_MOEDA[1].emissive : f.cor;
+    const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, moeda ? MAT_MOEDA : new THREE.MeshStandardMaterial({
+      color: cor, emissive: cor, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.15,
     }));
     malha.name = moeda ? 'Moeda' : 'Gema';
     malha.position.copy(f.position);
@@ -1025,9 +1034,11 @@ export class Jogo {
       if (a.progresso >= R.TEMPO_LENCOL) {
         sala.arrancar(a);
         this.som.captura();
+        // o prêmio cai na frente do móvel / da janela, do lado do zelador (fora da poltrona e da parede)
+        const queda = _vela.subVectors(z.position, a.position).setY(0).setLength(R.DIST_PREMIO_LENCOL).add(a.position);
         const r = Math.random();
-        if (r < R.CHANCE_GEMA_LENCOL) this.#criarGema({ position: a.position, cor: COR_GEMA_LENCOL });
-        else if (this.noite && r < R.CHANCE_GEMA_LENCOL + R.CHANCE_MOEDA_LENCOL) this.#criarGema({ position: a.position }, true);
+        if (r < R.CHANCE_GEMA_LENCOL) this.#criarGema({ position: queda, cor: COR_GEMA_LENCOL });
+        else if (this.noite && r < R.CHANCE_GEMA_LENCOL + R.CHANCE_MOEDA_LENCOL) this.#criarGema({ position: queda }, true);
         this.hud.mensagem(`${a.nome} arrancado!`, 1.2);
       }
     }
@@ -1070,15 +1081,16 @@ export class Jogo {
 
   #atualizarGemas(dt, t, coletar) {
     const z = this.zelador.position;
+    for (const m of MAT_MOEDA) m.emissiveIntensity = 0.3 + 0.2 * Math.max(0, Math.sin(t * 5));   // brilho pulsando
     for (let i = this.gemas.length - 1; i >= 0; i--) {
       const gm = this.gemas[i], m = gm.malha;
       gm.t += dt;
       const queda = Math.min(gm.t / 0.7, 1);
       m.position.y = lerp(gm.y0, 0.5, queda * queda) + (queda >= 1 ? Math.sin(t * 3 + i) * 0.08 : 0);
-      m.rotation.y += dt * 2.5;
+      m.rotation.y += dt * (gm.moeda ? 4 : 2.5);
       if (coletar && queda >= 1 && Math.hypot(m.position.x - z.x, m.position.z - z.z) < R.DIST_COLETA) {
         this.scene.remove(m);
-        m.material.dispose();
+        if (!gm.moeda) m.material.dispose();   // os materiais da moeda são compartilhados
         this.gemas.splice(i, 1);
         if (gm.moeda) {
           this.moedas++;
