@@ -341,11 +341,20 @@ export function criarSala(cfg, luzes) {
       for (const c of colisores) {
         if (c.tipo === 'circulo') {
           const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), min = c.r + raio;
-          if (d < min && d > 1e-6) { p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min; }
+          if (d < min) {
+            const [ux, uz] = d > 1e-6 ? [dx / d, dz / d] : [1, 0];   // bem no centro: sai por +X
+            p.x = c.x + ux * min; p.z = c.z + uz * min;
+          }
         } else {
           const qx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX), qz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
           const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
           if (d < raio && d > 1e-6) { p.x = qx + (dx / d) * raio; p.z = qz + (dz / d) * raio; }
+          else if (d <= 1e-6) {
+            // dentro da caixa (uma gema que nasceu sobre o móvel): sai pela face mais próxima
+            const saidas = [[c.minX - raio - p.x, 0], [c.maxX + raio - p.x, 0], [0, c.minZ - raio - p.z], [0, c.maxZ + raio - p.z]];
+            const [sx, sz] = saidas.reduce((m, v) => (Math.abs(v[0] + v[1]) < Math.abs(m[0] + m[1]) ? v : m));
+            p.x += sx; p.z += sz;
+          }
         }
       }
     },

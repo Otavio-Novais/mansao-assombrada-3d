@@ -196,7 +196,7 @@ O Desafio rápido de 60 s continua sem melhorias, para o recorde ser comparável
 
 **Chefe:** mais rápido e com investidas: treme por 0,9 s (a lanterna cancela a investida nesse momento) e avança a 6,5 m/s em linha reta, sem poder ser atordoado — é preciso **desviar** (Shift).
 
-**Coleta:** cada fantasma capturado deixa cair uma **gema** da sua cor; passar por ela dá +50 pontos e +15 HP. A gema é lapidada — `LatheGeometry` de 8 lados com pavilhão, cintura, coroa e mesa, em `MeshPhysicalMaterial` com `flatShading` e verniz (`clearcoat`), para cada faceta refletir a luz de um jeito; o brilho interno vem de `texturaGema()` (Canvas 2D em tons de cinza: escura na ponta, clara na mesa, com riscos e cintilações), usada como `map` e `emissiveMap` para não chapar a cor.
+**Coleta:** cada fantasma capturado deixa cair uma **gema** da sua cor; passar por ela dá +50 pontos e +15 HP. Gemas e moedas sempre pousam num ponto alcançável: o pouso passa por `sala.colidir`, que o leva para dentro da sala e para fora de paredes e móveis (com 0,3 m de folga, `RAIO_PREMIO`); se precisou ser desviada, a gema dá um pulinho até lá. A gema é lapidada — `LatheGeometry` de 8 lados com pavilhão, cintura, coroa e mesa, em `MeshPhysicalMaterial` com `flatShading` e verniz (`clearcoat`), para cada faceta refletir a luz de um jeito; o brilho interno vem de `texturaGema()` (Canvas 2D em tons de cinza: escura na ponta, clara na mesa, com riscos e cintilações), usada como `map` e `emissiveMap` para não chapar a cor.
 
 **Pontuação:** +100 por fantasma, +300 pelo Chefe, +50 por captura perfeita, +50 por gema e bônus de `segundos restantes × 10` na vitória. O placar fica no topo da tela; o recorde é guardado no navegador.
 

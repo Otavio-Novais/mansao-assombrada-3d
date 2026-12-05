@@ -1010,7 +1010,8 @@ export class Jogo {
 
   // ------------------------------------------------------------ gemas (coleta)
   // gema (ou moeda) que cai de onde estava o fantasma / lençol e fica girando no chão
-  // destino: com ele, a peça salta em arco de f.position até lá (prêmio de lençol/cortina)
+  // destino: com ele, a peça salta em arco de f.position até lá (prêmio de lençol/cortina).
+  // O pouso passa por sala.colidir: nunca fora da sala nem dentro de um móvel.
   #criarGema(f, moeda = false, destino = null) {
     const cor = moeda ? MAT_MOEDA[1].emissive : f.cor;
     const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, moeda ? MAT_MOEDA : new THREE.MeshPhysicalMaterial({
@@ -1022,8 +1023,13 @@ export class Jogo {
     malha.position.copy(f.position);
     malha.castShadow = true;
     this.scene.add(malha);
+    // pouso sempre alcançável: dentro da sala e fora de paredes e móveis
+    const pouso = (destino ?? f.position).clone().setY(0);
+    this.sala.colidir(pouso, R.RAIO_PREMIO);
+    const desviou = Math.hypot(pouso.x - f.position.x, pouso.z - f.position.z) > 0.05;
     this.gemas.push({ malha, t: 0, y0: f.position.y, cor, moeda,
-      salto: destino && { de: f.position.clone(), ate: destino.clone().setY(0) } });
+      // lençol: arco alto, para ser visto; gema de fantasma desviada de um móvel: um pulinho
+      salto: (destino || desviou) && { de: f.position.clone(), ate: pouso, altura: destino ? R.SALTO_PREMIO_ALTURA : 0.3 } });
   }
 
   // ------------------------------------------------------------ cenário interativo
@@ -1095,10 +1101,10 @@ export class Jogo {
       let queda;
       if (gm.salto) {   // arco: sobe SALTO_PREMIO_ALTURA e pousa no destino
         queda = Math.min(gm.t / R.SALTO_PREMIO_TEMPO, 1);
-        const { de, ate } = gm.salto;
+        const { de, ate, altura } = gm.salto;
         m.position.x = lerp(de.x, ate.x, queda);
         m.position.z = lerp(de.z, ate.z, queda);
-        m.position.y = lerp(gm.y0, 0.5, queda) + R.SALTO_PREMIO_ALTURA * 4 * queda * (1 - queda);
+        m.position.y = lerp(gm.y0, 0.5, queda) + altura * 4 * queda * (1 - queda);
       } else {
         queda = Math.min(gm.t / 0.7, 1);
         m.position.y = lerp(gm.y0, 0.5, queda * queda);
