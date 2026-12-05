@@ -50,13 +50,14 @@ scene.add(zelador);
 // ------------------------------------------------------------- fantasmas
 // Um à frente de cada quadro, girado para encarar o centro do salão.
 const DIST_PAREDE = 8.2, ALT_FANTASMA = 2.2;
+// Um de cada tipo (TIPOS em regras.js: cor e forma vêm do tipo).
 const fantasmas = [
-  { nome: 'Fantasma Norte (Conde)',     cor: 0x7cff9e, forma: 'circulo',   pos: [0, ALT_FANTASMA, -DIST_PAREDE] },
-  { nome: 'Fantasma Leste (Floresta)',  cor: 0x6fb6ff, forma: 'triangulo', pos: [DIST_PAREDE, ALT_FANTASMA, 0] },
-  { nome: 'Fantasma Sul (Memento)',     cor: 0xc47bff, forma: 'quadrado',  pos: [0, ALT_FANTASMA, DIST_PAREDE] },
-  { nome: 'Fantasma Oeste (Castelo)',   cor: 0xffa04d, forma: 'losango',   pos: [-DIST_PAREDE, ALT_FANTASMA, 0] },
-].map(({ nome, cor, forma, pos }) => {
-  const f = new Fantasma({ cor, nome, forma });
+  { nome: 'Fantasma Norte (Caçador)',  tipo: 'cacador',  pos: [0, ALT_FANTASMA, -DIST_PAREDE] },
+  { nome: 'Fantasma Leste (Tímido)',   tipo: 'timido',   pos: [DIST_PAREDE, ALT_FANTASMA, 0] },
+  { nome: 'Fantasma Sul (Sombra)',     tipo: 'sombra',   pos: [0, ALT_FANTASMA, DIST_PAREDE] },
+  { nome: 'Fantasma Oeste (Blindado)', tipo: 'blindado', pos: [-DIST_PAREDE, ALT_FANTASMA, 0] },
+].map(({ nome, tipo, pos }) => {
+  const f = new Fantasma({ tipo, nome });
   f.position.set(...pos);
   f.alturaBase = pos[1];
   f.lookAt(0, pos[1], 0);              // +Z local apontando para o centro

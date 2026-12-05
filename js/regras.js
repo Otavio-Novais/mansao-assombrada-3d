@@ -99,6 +99,27 @@ export const REGRAS = {
   BONUS_POR_SEGUNDO: 10,
 };
 
+// Tipos de fantasma: cada um com cor e forma (ícone) fixas e as suas constantes.
+// Os que não definem tempoAtordoar usam TEMPO_PARA_ATORDOAR.
+export const TIPOS = {
+  cacador: { nome: 'Caçador', cor: 0x7cff9e, forma: 'circulo' },     // persegue e ataca
+  timido: {                                                          // foge da luz: encurrale-o
+    nome: 'Tímido', cor: 0x6fb6ff, forma: 'triangulo',
+    fatorFuga: 1.3,           // × VEL_FANTASMA afastando-se quando está no cone sem estar atordoado
+    tempoAtordoar: 0.5,       // s
+  },
+  blindado: {                                                        // só atordoa com a luz pelas costas
+    nome: 'Blindado', cor: 0xffa04d, forma: 'quadrado',
+    limiarCostas: 0.3,        // frente do fantasma · frente do zelador acima disso = luz por trás
+    velGiro: 1.4,             // rad/s com que ele se vira para o zelador
+  },
+  sombra: {                                                          // quase invisível fora da luz
+    nome: 'Sombra', cor: 0xc47bff, forma: 'losango',
+    opacidade: 0.08,          // fração da opacidade normal fora do cone
+    particulas: 14,           // partículas/s que o denunciam a menos de DIST_AVISO
+  },
+};
+
 // Cone efetivo da lanterna. Começa em ANGULO_CONE e só muda por definirAnguloCone,
 // chamada junto com Zelador.ajustarCone (Jogo#aplicarCone): a regra continua sendo o que se vê.
 export const cone = { angulo: REGRAS.ANGULO_CONE, cos: Math.cos(REGRAS.ANGULO_CONE) };

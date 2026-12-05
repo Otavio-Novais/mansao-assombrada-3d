@@ -57,7 +57,7 @@ A pasta `dist/` usa caminhos relativos e pode ser publicada em qualquer subdiret
 
 **Opções (menu):** volume da música e dos efeitos; **Reduzir piscadas** (padrão ligado: ao levar dano o zelador ganha um contorno fixo semitransparente em vez de piscar 8 vezes por segundo, e a vinheta vermelha vai a no máximo 50 %); **Modo assistido** (cone da lanterna de 28° para 34° — a SpotLight e o teste de captura juntos —, +20 s e metade do dano); e a tela **Controles**, que troca a tecla de cada ação de jogo (mover, girar, aspirar, esquiva) e guarda no navegador. As teclas técnicas abaixo são fixas.
 
-**Acessibilidade de cor:** cada fantasma tem uma forma própria — círculo (Norte), triângulo (Leste), quadrado (Sul), losango (Oeste) e estrela (Chefe) — num ícone sobre a cabeça e na lista "Fantasmas" do HUD.
+**Acessibilidade de cor:** cada tipo de fantasma tem uma forma própria — círculo (Caçador), triângulo (Tímido), losango (Sombra), quadrado (Blindado) e estrela (Chefe) — num ícone sobre a cabeça e na lista "Fantasmas" do HUD.
 
 **Modo desenvolvedor:** `MODO_DEV` em `js/regras.js` (ligado nesta branch até o fim da disciplina). A URL tem prioridade: `?dev=1` liga e `?dev=0` desliga. Desligado, as teclas técnicas abaixo (P, O, M, 1–5, H, U, R, X, I) e as do Sandbox (J, F) ficam inativas e os painéis técnicos somem. A única câmera de jogo passa a ser a 3ª pessoa (mira pelo mouse travado ou pelo analógico direito) e **C** abre um **mapa**: a vista do topo com o jogo parado (C de novo volta).
 
@@ -147,6 +147,15 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
   - nos 0,3 s logo depois de cada troca (tempo de reação), andar a favor ainda não conta como erro;
   - capturar sem nenhum momento andando a favor é uma **captura perfeita** (+50 pontos);
 - sem estar atordoado, o fantasma recupera 8 %/s de HP.
+
+**Quatro tipos de fantasma** (`TIPOS` em `js/regras.js`; cada quadro solta um de cada):
+
+| Tipo | Quadro | Cor e ícone | Comportamento |
+|---|---|---|---|
+| Caçador | Norte | verde, círculo | persegue e ataca |
+| Tímido | Leste | azul, triângulo | **foge da luz** (afasta-se a 1,3 × a velocidade normal quando está no cone sem estar atordoado) e leva 0,5 s para atordoar: encurrale-o num canto |
+| Sombra | Sul | roxo, losango | fora do cone fica com **8 % da opacidade** (luz e ícone também); só o sussurro e um fio de partículas, a menos de 6 m, o denunciam |
+| Blindado | Oeste | laranja, quadrado | escudo brilhante na frente; vira-se devagar para o zelador e **só atordoa com a luz pelas costas** (`frente do fantasma · frente do zelador > 0,3`); aspirar depois de atordoado não exige as costas |
 
 **Primeira noite (tutorial jogável):** opção do menu, destacada até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, puxar contra a seta até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
 

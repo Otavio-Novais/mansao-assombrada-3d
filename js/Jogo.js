@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REGRAS as R, analisarMira, placarFinal, segundosExibidos, definirAnguloCone } from './regras.js';
+import { REGRAS as R, TIPOS, analisarMira, placarFinal, segundosExibidos, definirAnguloCone } from './regras.js';
 import { ParticulasSuccao } from './Particulas.js';
 import { Tutorial, tutorialFeito } from './Tutorial.js';
 
@@ -9,6 +9,11 @@ const _bocal = new THREE.Vector3();
 const GEO_GEMA = new THREE.OctahedronGeometry(0.17);
 const COR_PUXAO_CERTO = new THREE.Color(0x7cff9e);
 const sortear = ([a, b]) => a + Math.random() * (b - a);
+// gira o ângulo a em direção a b, no máximo `max` rad (pelo caminho mais curto)
+function girarPara(a, b, max) {
+  const d = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+  return a + Math.max(-max, Math.min(max, d));
+}
 
 // Seta plana no chão (apontando para +Z local), mostrada sob o fantasma aspirado
 function geometriaSeta() {
@@ -226,7 +231,8 @@ export class Jogo {
     const g = f.jg;
     Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm,
       puxando: false, trocaPuxao: 0, reacao: 0, tensao: 0, certo: false, errou: false,
-      manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false });
+      manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false, naLuz: false, vis: 1, yaw: 0 });
+    f.definirVisibilidade(1);
     g.seta.visible = false;
     g.hpMax = g.hp;
     f.position.copy(g.origem);
@@ -498,7 +504,10 @@ export class Jogo {
         if (f.luz) f.luz.intensity = f.luzBase * s;
         f.lookAt(z.position.x, f.position.y, z.position.z);
         this.#brilhoQuadro(f, 0.8 * (1 - k));
-        if (k >= 1) { g.estado = 'cacando'; g.t = 0; g.ataque = 3; }
+        if (k >= 1) {
+          g.estado = 'cacando'; g.t = 0; g.ataque = 3;
+          g.yaw = Math.atan2(z.position.x - f.position.x, z.position.z - f.position.z);
+        }
         return;
       }
 
@@ -521,10 +530,16 @@ export class Jogo {
     }
 
     // ---------------- estados ativos: teste da lanterna (produto escalar)
+    const tipo = TIPOS[f.tipo];
     const mira = analisarMira(z.position.x, z.position.z, z.rotation.y, f.position.x, f.position.z);
-    const naLuz = z.spot.visible && mira.dentro && g.estado !== 'investida';
+    const luzNoAlvo = z.spot.visible && mira.dentro && g.estado !== 'investida';
+    g.naLuz = luzNoAlvo;
+    // Blindado: só a luz pelas costas atordoa (frente dele · frente do zelador > limiar)
+    const porTras = f.tipo !== 'blindado'
+      || Math.sin(g.yaw) * Math.sin(z.rotation.y) + Math.cos(g.yaw) * Math.cos(z.rotation.y) > tipo.limiarCostas;
+    const naLuz = luzNoAlvo && porTras;
     g.exposicao = naLuz ? g.exposicao + dt : Math.max(0, g.exposicao - dt * 2);
-    if (g.exposicao >= R.TEMPO_PARA_ATORDOAR) {
+    if (g.exposicao >= (tipo.tempoAtordoar ?? R.TEMPO_PARA_ATORDOAR)) {
       if (g.atordoado <= 0) {
         this.som.atordoar();
         if (g.estado === 'preparando') { g.estado = 'cacando'; g.ataque = 2.5; }   // a luz cancela a investida
@@ -534,7 +549,7 @@ export class Jogo {
       g.atordoado = Math.max(0, g.atordoado - dt);
     }
     const atordoado = g.atordoado > 0;
-    const aspirado = atordoado && naLuz && e.succao;
+    const aspirado = atordoado && luzNoAlvo && e.succao;   // aspirar não exige as costas
     f.aspirado = aspirado;
     f.atordoado = damp(f.atordoado, atordoado ? 1 : 0, 8, dt);
 
@@ -559,9 +574,23 @@ export class Jogo {
     f.position.x = clamp(f.position.x, -lim, lim);
     f.position.z = clamp(f.position.z, -lim, lim);
 
+    // Sombra: quase invisível fora da luz; perto do zelador, um fio de partículas o denuncia
+    if (f.tipo === 'sombra') {
+      g.vis = damp(g.vis, luzNoAlvo || atordoado ? 1 : tipo.opacidade, 6, dt);
+      f.definirVisibilidade(g.vis);
+      if (!aspirado && g.vis < 0.5 && d < R.DIST_AVISO) this.particulas.emitir(f, dt, tipo.particulas);
+    }
+
     f.atualizar(dt, t);
-    f.lookAt(z.position.x, f.position.y, z.position.z);
-    if (f.luz) f.luz.intensity = f.luzBase * (1 + f.atordoado * 0.8 * (0.5 + 0.5 * Math.sin(t * 25)));
+    if (f.tipo === 'blindado') {
+      // vira-se devagar para o zelador (dá para contorná-lo); atordoado, fica parado
+      if (!atordoado) g.yaw = girarPara(g.yaw, Math.atan2(-ux, -uz), tipo.velGiro * dt);
+      f.rotation.set(0, g.yaw, 0);
+    } else {
+      f.lookAt(z.position.x, f.position.y, z.position.z);
+      g.yaw = Math.atan2(-ux, -uz);
+    }
+    if (f.luz) f.luz.intensity = f.luzBase * g.vis * (1 + f.atordoado * 0.8 * (0.5 + 0.5 * Math.sin(t * 25)));
 
     // contato com o zelador (proximidade), exceto atordoado / esquivando / invulnerável
     const toque = f.chefe ? R.DIST_TOQUE_CHEFE : R.DIST_TOQUE;
@@ -631,6 +660,13 @@ export class Jogo {
   #mover(f, g, dt, t, ux, uz, d) {
     switch (g.estado) {
       case 'cacando': {
+        // Tímido no cone (sem estar atordoado): foge da luz, afastando-se do zelador (+u)
+        if (f.tipo === 'timido' && g.naLuz) {
+          const v = R.VEL_FANTASMA * TIPOS.timido.fatorFuga;
+          f.position.x += ux * v * dt;
+          f.position.z += uz * v * dt;
+          break;
+        }
         // persegue o zelador (−u) com uma leve ondulação lateral
         const v = f.chefe ? R.VEL_CHEFE : R.VEL_FANTASMA, lat = Math.sin(t * 1.7 + f.semente * 3) * 0.45;
         f.position.x += (-ux - uz * lat) * v * dt;
