@@ -73,6 +73,8 @@ export const REGRAS = {
   CHANCE_GEMA_LENCOL: 0.35,   // probabilidade de um lençol/cortina revelar uma gema
   CHANCE_MOEDA_LENCOL: 0.5,   // probabilidade de revelar uma moeda (só na Noite; senão, nada)
   DIST_PREMIO_LENCOL: 1.0,    // m do centro do lençol/cortina até onde cai a gema ou moeda (rumo ao zelador)
+  SALTO_PREMIO_ALTURA: 1.4,   // m que a gema/moeda sobe ao saltar do lençol (para ser vista por cima do zelador)
+  SALTO_PREMIO_TEMPO: 1.0,    // s do salto até pousar (só então pode ser coletada)
   DIST_INTERRUPTOR: 1.1,      // m do interruptor em que o zelador religa as luzes da sala
   DIST_APAGAR_VELA: 1.5,      // m (no plano XZ) entre um fantasma e uma arandela para ele apagá-la
   RAIO_ESCURO: 5,             // m: sem arandela acesa a essa distância e sem lustre, o fantasma está no escuro

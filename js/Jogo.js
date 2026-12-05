@@ -1008,7 +1008,8 @@ export class Jogo {
 
   // ------------------------------------------------------------ gemas (coleta)
   // gema (ou moeda) que cai de onde estava o fantasma / lençol e fica girando no chão
-  #criarGema(f, moeda = false) {
+  // destino: com ele, a peça salta em arco de f.position até lá (prêmio de lençol/cortina)
+  #criarGema(f, moeda = false, destino = null) {
     const cor = moeda ? MAT_MOEDA[1].emissive : f.cor;
     const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, moeda ? MAT_MOEDA : new THREE.MeshStandardMaterial({
       color: cor, emissive: cor, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.15,
@@ -1017,7 +1018,8 @@ export class Jogo {
     malha.position.copy(f.position);
     malha.castShadow = true;
     this.scene.add(malha);
-    this.gemas.push({ malha, t: 0, y0: f.position.y, cor, moeda });
+    this.gemas.push({ malha, t: 0, y0: f.position.y, cor, moeda,
+      salto: destino && { de: f.position.clone(), ate: destino.clone().setY(0) } });
   }
 
   // ------------------------------------------------------------ cenário interativo
@@ -1035,10 +1037,11 @@ export class Jogo {
         sala.arrancar(a);
         this.som.captura();
         // o prêmio cai na frente do móvel / da janela, do lado do zelador (fora da poltrona e da parede)
+        // salta de dentro do pano, alto o bastante para ser vista por cima do zelador
         const queda = _vela.subVectors(z.position, a.position).setY(0).setLength(R.DIST_PREMIO_LENCOL).add(a.position);
         const r = Math.random();
-        if (r < R.CHANCE_GEMA_LENCOL) this.#criarGema({ position: queda, cor: COR_GEMA_LENCOL });
-        else if (this.noite && r < R.CHANCE_GEMA_LENCOL + R.CHANCE_MOEDA_LENCOL) this.#criarGema({ position: queda }, true);
+        if (r < R.CHANCE_GEMA_LENCOL) this.#criarGema({ position: a.position, cor: COR_GEMA_LENCOL }, false, queda);
+        else if (this.noite && r < R.CHANCE_GEMA_LENCOL + R.CHANCE_MOEDA_LENCOL) this.#criarGema({ position: a.position }, true, queda);
         this.hud.mensagem(`${a.nome} arrancado!`, 1.2);
       }
     }
@@ -1085,8 +1088,18 @@ export class Jogo {
     for (let i = this.gemas.length - 1; i >= 0; i--) {
       const gm = this.gemas[i], m = gm.malha;
       gm.t += dt;
-      const queda = Math.min(gm.t / 0.7, 1);
-      m.position.y = lerp(gm.y0, 0.5, queda * queda) + (queda >= 1 ? Math.sin(t * 3 + i) * 0.08 : 0);
+      let queda;
+      if (gm.salto) {   // arco: sobe SALTO_PREMIO_ALTURA e pousa no destino
+        queda = Math.min(gm.t / R.SALTO_PREMIO_TEMPO, 1);
+        const { de, ate } = gm.salto;
+        m.position.x = lerp(de.x, ate.x, queda);
+        m.position.z = lerp(de.z, ate.z, queda);
+        m.position.y = lerp(gm.y0, 0.5, queda) + R.SALTO_PREMIO_ALTURA * 4 * queda * (1 - queda);
+      } else {
+        queda = Math.min(gm.t / 0.7, 1);
+        m.position.y = lerp(gm.y0, 0.5, queda * queda);
+      }
+      if (queda >= 1) m.position.y = 0.5 + Math.sin(t * 3 + i) * 0.08;
       m.rotation.y += dt * (gm.moeda ? 4 : 2.5);
       if (coletar && queda >= 1 && Math.hypot(m.position.x - z.x, m.position.z - z.z) < R.DIST_COLETA) {
         this.scene.remove(m);
