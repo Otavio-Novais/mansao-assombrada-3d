@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { formatarTempo, segundosExibidos, REGRAS as R } from './regras.js';
+import { svgForma } from './icones.js';
 
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
 const _p = new THREE.Vector3(), _ndc = new THREE.Vector3();
@@ -81,7 +82,7 @@ export class Hud {
     const icones = j.todos.map((f) => {
       const e = f.jg.estado, preso = e === 'capturado' || e === 'contido';
       const ativo = !preso && e !== 'oculto';
-      return `<span class="icone ${f.chefe ? 'chefe' : ''} ${preso ? 'preso' : ativo ? 'ativo' : ''}" style="--c:${hex(f.cor)}" title="${f.name}"></span>`;
+      return `<span class="icone ${f.chefe ? 'chefe' : ''} ${preso ? 'preso' : ativo ? 'ativo' : ''}" style="--c:${hex(f.cor)}" title="${f.name}">${svgForma(f.forma, hex(f.cor), preso)}</span>`;
     }).join('');
     const contagem = j.treino ? `${j.capturas} capturas` : `${j.capturas}/4${j.chefeCapturado ? ' + Chefe' : ''}`;
     this.#definir('hud-capturas', 'html', `${icones} <small>${contagem}</small>`);
@@ -119,7 +120,7 @@ export class Hud {
     this.msgTimer = setTimeout(() => (el.className = tipo), dur * 1000);
   }
 
-  esconderTela() { $('tela').classList.remove('visivel'); }
+  esconderTela() { $('tela').classList.remove('visivel'); this.telaAtual = null; }
 
   mostrarTela(tipo, d) {
     let html = '';
@@ -133,6 +134,7 @@ export class Hud {
           <button data-acao="tutorial" class="${destaque}">Primeira noite<small>tutorial jogável</small></button>
           <button data-acao="jogar">Desafio rápido<small>${R.TEMPO_PARTIDA} s · Enter</small></button>
           <button data-acao="sandbox">Sandbox<small>sem tempo e sem dano · B</small></button>
+          <button data-acao="opcoes">Opções<small>som, acessibilidade, controles</small></button>
         </div>
         ${d.recorde ? `<p class="recorde">Recorde: ${d.recorde}</p>` : ''}
         <details>
@@ -173,6 +175,31 @@ export class Hud {
           <p class="sub">Vença capturando todos em ${R.TEMPO_PARTIDA} s. Você perde se o tempo ou a vida acabar.
           No Sandbox, J chama o Chefe e F congela os fantasmas; H, U, R, 1–5 e C mostram os detalhes técnicos.</p>
         </details>`;
+    } else if (tipo === 'opcoes') {
+      const o = d.opcoes;
+      const marcado = (k) => (o[k] ? 'checked' : '');
+      html = `
+        <h2>Opções</h2>
+        <div class="opcoes">
+          <label>Música <input type="range" min="0" max="1" step="0.05" data-opcao="volMusica" value="${o.volMusica}"></label>
+          <label>Efeitos <input type="range" min="0" max="1" step="0.05" data-opcao="volEfeitos" value="${o.volEfeitos}"></label>
+          <label><input type="checkbox" data-opcao="reduzirPiscadas" ${marcado('reduzirPiscadas')}> Reduzir piscadas
+            <small>contorno fixo no lugar da piscada ao levar dano; vinheta vermelha mais fraca</small></label>
+          <label><input type="checkbox" data-opcao="assistido" ${marcado('assistido')}> Modo assistido
+            <small>cone da lanterna de 34° (a luz e a captura juntas), +${R.TEMPO_EXTRA_ASSISTIDO} s e metade do dano</small></label>
+        </div>
+        <div class="botoes"><button data-acao="controles">Controles</button><button data-acao="voltar">Voltar</button></div>`;
+    } else if (tipo === 'controles') {
+      const linhas = Object.entries(d.NOMES_ACOES).map(([a, nome]) => `<tr><td>${nome}</td><td>
+        <button data-acao="remapear" data-remapear="${a}" class="tecla">${d.aguardando === a ? 'aperte uma tecla…' : d.nomeTecla(d.atalhos[a][0])}</button></td></tr>`).join('');
+      html = `
+        <h2>Controles</h2>
+        <p class="sub">Clique numa ação e aperte a nova tecla (Esc cancela). As setas continuam movendo o zelador.</p>
+        <table class="placar controles">${linhas}</table>
+        ${d.erro ? `<p class="sub erro">${d.erro}</p>` : ''}
+        <p class="sub">Controle (Xbox / PlayStation): analógico esquerdo move, direito gira, gatilho direito aspira,
+        A esquiva, Start pausa. No menu: direcional escolhe, A confirma, B volta.</p>
+        <div class="botoes"><button data-acao="atalhos-padrao">Restaurar padrão</button><button data-acao="voltar">Voltar</button></div>`;
     } else if (tipo === 'pausa') {
       html = `<h2>Pausado</h2><p class="acao">Pressione <b>Enter</b> ou clique para continuar</p>
         <p class="sub"><b>Backspace</b>: voltar ao menu · <b>B</b>: ${d.sandbox ? 'recomeçar o' : 'ir para o'} Sandbox</p>`;
@@ -187,6 +214,7 @@ export class Hud {
         <p class="acao">Pressione <b>Enter</b> ou clique para jogar de novo</p>
         <p class="sub"><b>Backspace</b>: menu · <b>B</b>: Sandbox</p>`;
     }
+    this.telaAtual = tipo;
     $('tela-conteudo').innerHTML = html;
     $('tela').classList.add('visivel');
   }

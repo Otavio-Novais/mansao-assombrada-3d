@@ -10,6 +10,8 @@ export class Som {
     this.musica = null;
     this.semMusica = false;
     this.sussurros = new Map();   // fantasma → { ganho, panner }
+    this.volMusica = 1;           // 0..1 (tela Opções)
+    this.volEfeitos = 1;
   }
 
 
@@ -18,7 +20,7 @@ export class Som {
     if (!this.musica) {
       this.musica = new Audio(ARQUIVO_MUSICA);
       this.musica.loop = true;
-      this.musica.volume = VOLUME_MUSICA;
+      this.musica.volume = VOLUME_MUSICA * this.volMusica;
       this.musica.addEventListener('error', () => { this.semMusica = true; this.musica = null; });
     }
     this.musica.muted = this.mudo;
@@ -33,7 +35,7 @@ export class Som {
       if (!this.ctx) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         this.mestre = this.ctx.createGain();
-        this.mestre.gain.value = 0.5;
+        this.mestre.gain.value = this.mudo ? 0 : 0.5 * this.volEfeitos;
         this.mestre.connect(this.ctx.destination);
         this.#criarAspirador();
       }
@@ -43,7 +45,7 @@ export class Som {
 
   alternarMudo() {
     this.mudo = !this.mudo;
-    if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5, this.ctx.currentTime, 0.02);
+    if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5 * this.volEfeitos, this.ctx.currentTime, 0.02);
     if (this.musica) this.musica.muted = this.mudo;
     return this.mudo;
   }
@@ -93,6 +95,13 @@ export class Som {
       s.panner.positionX.setValueAtTime(q.x, t); s.panner.positionY.setValueAtTime(q.y, t); s.panner.positionZ.setValueAtTime(q.z, t);
       s.ganho.gain.setTargetAtTime(cacando ? VOLUME_SUSSURRO * (fan.chefe ? 1.4 : 1) : 0, t, 0.15);
     }
+  }
+
+  definirVolumes(musica, efeitos) {
+    this.volMusica = musica;
+    this.volEfeitos = efeitos;
+    if (this.musica) this.musica.volume = VOLUME_MUSICA * musica;
+    if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5 * efeitos, this.ctx.currentTime, 0.02);
   }
 
   #criarAspirador() {

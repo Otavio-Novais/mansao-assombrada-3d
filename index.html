@@ -60,10 +60,11 @@
     .barra > div { height: 100%; transition: width 0.15s; }
     #hud-vida.ok { background: linear-gradient(#6fe08a, #2f9a4a); } #hud-vida.medio { background: linear-gradient(#ffd35a, #c9921c); } #hud-vida.critico { background: linear-gradient(#ff6a6a, #b02020); }
     .barra span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; font-family: Consolas, monospace; color: #fff; text-shadow: 0 0 3px #000; }
-    .icone { display: inline-block; width: 14px; height: 14px; border-radius: 50% 50% 40% 40%; border: 2px solid var(--c); margin-right: 3px; opacity: 0.35; vertical-align: middle; }
-    .icone.ativo { opacity: 1; box-shadow: 0 0 6px var(--c); }
-    .icone.preso { opacity: 1; background: var(--c); box-shadow: 0 0 8px var(--c); }
-    .icone.chefe { width: 20px; height: 20px; }
+    .icone { display: inline-block; width: 16px; height: 16px; margin-right: 3px; opacity: 0.35; vertical-align: middle; }
+    .icone svg { width: 100%; height: 100%; display: block; }
+    .icone.ativo { opacity: 1; filter: drop-shadow(0 0 4px var(--c)); }
+    .icone.preso { opacity: 1; filter: drop-shadow(0 0 6px var(--c)); }
+    .icone.chefe { width: 22px; height: 22px; }
     #hud-capturas small { color: #b9a57c; margin-left: 4px; }
     #hud-esquiva { font-size: 11px; color: #8a7a5c; margin-top: 3px; } #hud-esquiva.pronta { color: #9cff9c; }
     #alvo { bottom: 90px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; font-size: 13px; opacity: 0; transition: opacity 0.2s; }
@@ -99,6 +100,11 @@
     #tela button:hover, #tela button:focus-visible { background: #2c1840; outline: 2px solid #f2d995; }
     #tela button.destaque { border-color: #7cff9e; box-shadow: 0 0 14px rgba(124, 255, 158, 0.45); animation: respira 1.6s ease-in-out infinite; }
     #tela details { margin-top: 10px; text-align: left; } #tela summary { cursor: pointer; color: #f2d995; font-family: var(--fonte-hud); text-align: center; }
+    #tela .opcoes { display: flex; flex-direction: column; gap: 12px; text-align: left; margin: 12px auto; max-width: 460px; color: #e6d6b0; }
+    #tela .opcoes small { display: block; color: #a89670; margin-left: 24px; }
+    #tela .opcoes input[type=range] { width: 220px; vertical-align: middle; margin-left: 10px; }
+    #tela table.controles button.tecla { min-width: 150px; padding: 4px 10px; font-size: 14px; }
+    #tela .erro { color: #ff8a7a; }
     #tutorial { position: fixed; bottom: 14%; left: 0; right: 0; text-align: center; font-family: var(--fonte-hud); font-size: 26px; color: #f2f2d8; text-shadow: 0 0 10px #000, 0 0 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
     #tutorial.visivel { opacity: 1; }
     .seta-borda { position: fixed; display: none; width: 0; height: 0; pointer-events: none; border-top: 14px solid transparent; border-bottom: 14px solid transparent; border-left: 26px solid var(--c, #fff); filter: drop-shadow(0 0 6px var(--c, #fff)); animation: respira 0.8s ease-in-out infinite; }

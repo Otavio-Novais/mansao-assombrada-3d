@@ -74,6 +74,15 @@ export class Zelador extends THREE.Group {
     this.#aspirador();
     this.#bocalELanterna();
     this.#mangueira();
+
+    // contorno fixo da invulnerabilidade (opção "Reduzir piscadas"): uma cápsula
+    // com as faces de trás desenhadas, que vira uma silhueta clara em volta dele
+    this.contorno = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.0, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.28, side: THREE.BackSide, depthWrite: false }));
+    this.contorno.name = 'Contorno de invulnerabilidade';
+    this.contorno.position.y = 0.95;
+    this.contorno.visible = false;
+    this.add(this.contorno);
   }
 
   // ------------------------------------------------------------ pernas/botas

@@ -26,8 +26,8 @@ function salvarRecorde(v) {
 }
 
 export class Jogo {
-  constructor({ scene, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som }) {
-    Object.assign(this, { scene, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som });
+  constructor({ scene, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes }) {
+    Object.assign(this, { scene, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes });
     this.todos = [...fantasmas, chefe];
 
     // Rota de cada fantasma: sai de dentro do quadro (na parede) e para a 8,2 m do centro.
@@ -40,7 +40,7 @@ export class Jogo {
 
     // malhas do zelador que piscam durante a invulnerabilidade (o cone de luz fica de fora)
     this.malhasZelador = [];
-    zelador.traverse((o) => { if (o.isMesh && o !== zelador.cone) this.malhasZelador.push(o); });
+    zelador.traverse((o) => { if (o.isMesh && o !== zelador.cone && o !== zelador.contorno) this.malhasZelador.push(o); });
 
     // seta da direção de puxão (uma por fantasma; só a visibilidade muda durante o jogo)
     const geoSeta = geometriaSeta();
@@ -68,7 +68,7 @@ export class Jogo {
 
     this.#resetar();
     this.estado = 'menu';
-    this.#mostrarMenu();
+    this.mostrarMenu();
     this.hud.atualizar(this);
   }
 
@@ -77,7 +77,7 @@ export class Jogo {
   // Sandbox e tutorial: sem cronômetro, sem perder vida e sem fim de partida
   get treino() { return this.sandbox || !!this.tutorial; }
 
-  #mostrarMenu() { this.hud.mostrarTela('menu', { recorde: this.recorde, tutorialFeito: tutorialFeito() }); }
+  mostrarMenu() { this.hud.mostrarTela('menu', { recorde: this.recorde, tutorialFeito: tutorialFeito() }); }
 
   #sairDoTutorial() {
     this.tutorial = null;
@@ -161,7 +161,7 @@ export class Jogo {
     this.#sairDoTutorial();
     this.#resetar();
     this.estado = 'menu';
-    this.#mostrarMenu();
+    this.mostrarMenu();
     this.hud.atualizar(this);
     this.som.pausarMusica();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -222,7 +222,7 @@ export class Jogo {
   #resetar() {
     const z = this.zelador;
     this.congelado = false;
-    this.tempoRestante = R.TEMPO_PARTIDA;
+    this.tempoRestante = R.TEMPO_PARTIDA + (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0);
     this.relogio = 0;                 // s desde o início da partida
     this.vida = R.VIDA_MAX;
     this.pontos = 0;
@@ -250,6 +250,7 @@ export class Jogo {
     z.succao = false;
     z.velocidade = 0;
     this.malhasZelador.forEach((m) => (m.visible = true));
+    z.contorno.visible = false;
 
     this.fantasmas.forEach((f, i) => { f.jg.dir = new THREE.Vector3(); this.#reporFantasma(f, R.LIBERACAO[i]); });
     this.chefe.jg.dir = new THREE.Vector3();
@@ -326,9 +327,12 @@ export class Jogo {
     this.zelador.mostrarVida(this.vida / R.VIDA_MAX);
     this.tutorial?.atualizar(dt);
 
-    // pisca o zelador durante a invulnerabilidade
-    const piscando = this.invulneravel > 0 && Math.floor(this.invulneravel * 16) % 2 === 0;
+    // invulnerabilidade: o zelador pisca 8 vezes por segundo ou, com "Reduzir piscadas",
+    // fica com um contorno fixo semitransparente
+    const invul = this.invulneravel > 0, reduzir = this.opcoes.reduzirPiscadas;
+    const piscando = invul && !reduzir && Math.floor(this.invulneravel * 16) % 2 === 0;
     this.malhasZelador.forEach((m) => (m.visible = !piscando));
+    this.zelador.contorno.visible = invul && reduzir;
 
     // tique-taque nos últimos 10 s
     const s = segundosExibidos(this.tempoRestante);
@@ -347,7 +351,7 @@ export class Jogo {
   // Único lugar que decide o ângulo do cone da lanterna: muda a SpotLight (o que se vê)
   // e o teste de captura (regras.js) sempre juntos.
   #aplicarCone() {
-    const angulo = R.ANGULO_CONE;
+    const angulo = this.opcoes.assistido ? R.ANGULO_ASSISTIDO : R.ANGULO_CONE;
     definirAnguloCone(angulo);
     this.zelador.ajustarCone(angulo);
   }
@@ -385,13 +389,13 @@ export class Jogo {
 
   #levarDano(f, ux, uz) {
     const g = f.jg;
-    const dano = f.chefe ? R.DANO_CHEFE : R.DANO;
+    const dano = Math.round((f.chefe ? R.DANO_CHEFE : R.DANO) * (this.opcoes.assistido ? R.FATOR_DANO_ASSISTIDO : 1));
     if (!this.treino) this.vida = Math.max(0, this.vida - dano);   // no Sandbox e no tutorial só o efeito visual
     this.invulneravel = R.INVULNERAVEL;
     this.empurraoPendente.set(-ux, 0, -uz).multiplyScalar(R.EMPURRAO);   // empurra para longe do fantasma
     this.hitstop = R.QUADROS_IMPACTO;
     this.tremor = 1;
-    this.flashDano = 1;
+    this.flashDano = this.opcoes.reduzirPiscadas ? R.FLASH_DANO_REDUZIDO : 1;
     g.estado = 'recuando'; g.t = 0;
     this.som.dano();
     this.hud.mensagem(this.sandbox ? `Acertou! (−${dano} fora do Sandbox)` : `−${dano} de vida!`, 1, 'dano');

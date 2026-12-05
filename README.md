@@ -50,6 +50,12 @@ Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
 | N | liga/desliga o som |
 | I | oculta/mostra os painéis técnicos (bom para gravar o vídeo) |
 
+**Controle (Xbox / PlayStation, Gamepad API):** analógico esquerdo move, direito gira, gatilho direito aspira, A esquiva, Start pausa. Nas telas: direcional escolhe o botão, A confirma, B volta. O jogo inteiro é jogável só com o controle.
+
+**Opções (menu):** volume da música e dos efeitos; **Reduzir piscadas** (padrão ligado: ao levar dano o zelador ganha um contorno fixo semitransparente em vez de piscar 8 vezes por segundo, e a vinheta vermelha vai a no máximo 50 %); **Modo assistido** (cone da lanterna de 28° para 34° — a SpotLight e o teste de captura juntos —, +20 s e metade do dano); e a tela **Controles**, que troca a tecla de cada ação de jogo (mover, girar, aspirar, esquiva) e guarda no navegador. As teclas técnicas abaixo são fixas.
+
+**Acessibilidade de cor:** cada fantasma tem uma forma própria — círculo (Norte), triângulo (Leste), quadrado (Sul), losango (Oeste) e estrela (Chefe) — num ícone sobre a cabeça e na lista "Fantasmas" do HUD.
+
 **Inspeção técnica (entregas anteriores)**
 
 | Tecla | Ação |
@@ -163,6 +169,10 @@ js/Jogo.js          jogabilidade: estados da partida, comportamento dos fantasma
 js/coordenadas.js   conversão Three.js (Y para cima) ⇄ mapa (X Leste, Y Norte, Z altura)
 js/regras.js        constantes do jogo, teste do cone (produto escalar) e placar final (sem Three.js)
 js/Particulas.js    partículas de ectoplasma do fantasma até o bocal (THREE.Points)
+js/Entrada.js       teclado (atalhos remapeáveis) e controle (Gamepad API)
+js/opcoes.js        opções do jogador guardadas no navegador
+js/icones.js        formas dos ícones dos fantasmas (Canvas 2D e SVG)
+js/Tutorial.js      passos do tutorial "Primeira noite"
 js/Hud.js           placar, cronômetro, vida, alvo da sucção, mensagens e telas de menu/pausa/fim
 js/Som.js           efeitos sonoros sintetizados (Web Audio API)
 js/Sala.js          salão: piso, teto, paredes, quadros, porta, colunas, mobília, lustre, luzes

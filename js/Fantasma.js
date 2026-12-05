@@ -4,6 +4,7 @@
 // Origem: centro do corpo. Frente: eixo +Z local. Altura ≈ 1,3 m (escala 1).
 // ============================================================================
 import * as THREE from 'three';
+import { desenharForma } from './icones.js';
 import { texturaEctoplasma, porMetro, uvEmMetros } from './texturas.js';
 
 // Uma única imagem em tons de cinza para todos os fantasmas: o material a
@@ -23,10 +24,25 @@ const PERFIL = [
   [0.46, 0.0], [0.43, -0.2], [0.39, -0.36], [0.37, -0.42],
 ].map(([x, y]) => new THREE.Vector2(x, y));
 
+// Textura do ícone (Canvas 2D): forma branca com contorno escuro; a cor vem do material
+const ICONES = {};
+function texturaIcone(forma) {
+  if (ICONES[forma]) return ICONES[forma];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  desenharForma(g, forma, 32, 32, 26);
+  g.fillStyle = '#fff'; g.fill();
+  g.lineWidth = 5; g.strokeStyle = '#140a1c'; g.lineJoin = 'round'; g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return (ICONES[forma] = t);
+}
+
 export class Fantasma extends THREE.Group {
-  constructor({ cor = 0x7cff9e, nome = 'Fantasma', chefe = false, luz = true } = {}) {
+  constructor({ cor = 0x7cff9e, nome = 'Fantasma', chefe = false, luz = true, forma = 'circulo' } = {}) {
     super();
     this.name = nome;
+    this.forma = forma;      // ícone sobre a cabeça e no HUD (icones.js)
     this.cor = new THREE.Color(cor);
     this.semente = Math.random() * 10;
     this.alturaBase = 0;
@@ -143,6 +159,13 @@ export class Fantasma extends THREE.Group {
       this.add(this.luz);
     }
     this.luzBase = this.luz ? this.luz.intensity : 0;
+
+    // ícone da forma sobre a cabeça (identifica o fantasma sem depender da cor)
+    this.icone = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaIcone(forma), color: this.cor, depthWrite: false }));
+    this.icone.name = 'Ícone';
+    this.icone.position.y = 1.0;
+    this.icone.scale.setScalar(0.32);
+    this.add(this.icone);
 
     if (chefe) this.scale.set(2, 2, 2);  // Fantasma Chefe: mesma hierarquia em escala 2×
   }

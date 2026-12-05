@@ -12,6 +12,10 @@ export const REGRAS = {
 
   // zelador
   VELOCIDADE: 3.2,            // m/s
+  GIRO_TECLADO: 2.2,          // rad/s girando com Q / E
+  GIRO_ANALOGICO: 2.8,        // rad/s com o analógico direito no máximo
+  ZONA_MORTA: 0.15,           // fração do curso dos analógicos ignorada
+  GATILHO: 0.5,               // fração do curso do gatilho para contar como apertado
   FATOR_VEL_ASPIRANDO: 0.55,  // anda mais devagar enquanto segura um fantasma
   VEL_ESQUIVA: 9,             // m/s durante a esquiva
   DURACAO_ESQUIVA: 0.22,      // s (invulnerável durante a esquiva)
@@ -21,6 +25,7 @@ export const REGRAS = {
   LIMIAR_VIDA_CRITICA: 0.25,  // fração da vida: abaixo = vermelho
   EMPURRAO: 6,                // m/s de recuo ao levar dano
   QUADROS_IMPACTO: 3,         // quadros (≈ 0,05 s) de simulação congelada ao levar dano, antes do empurrão
+  FLASH_DANO_REDUZIDO: 0.5,   // opacidade máxima da vinheta de dano com "Reduzir piscadas"
   DIST_AVISO: 6,              // m: fantasma fora da tela mais perto que isso ganha uma seta na borda
 
   // lanterna / captura (teste vetorial no plano XZ)
@@ -42,6 +47,11 @@ export const REGRAS = {
   REGEN_HP: 0.08,             // HP/s recuperado quando não está atordoado
   HP_FANTASMA: 1.0,           // 100 %
   HP_CHEFE: 2.0,              // 200 %
+
+  // modo assistido (opção): o cone muda junto com a SpotLight
+  ANGULO_ASSISTIDO: 34 * Math.PI / 180, // rad
+  TEMPO_EXTRA_ASSISTIDO: 20,  // s somados ao cronômetro
+  FATOR_DANO_ASSISTIDO: 0.5,  // multiplica o dano recebido
 
   // fantasmas
   VEL_FANTASMA: 1.5,          // m/s perseguindo

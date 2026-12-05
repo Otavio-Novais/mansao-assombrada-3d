@@ -11,6 +11,8 @@ import { Jogo } from './Jogo.js';
 import { paraMapa, doMapa, anguloNoMapa, pontoCardeal } from './coordenadas.js';
 import { Hud } from './Hud.js';
 import { Som } from './Som.js';
+import { Entrada, NOMES_ACOES, nomeTecla } from './Entrada.js';
+import { carregarOpcoes, salvarOpcoes } from './opcoes.js';
 import { matrizPerspectiva, matrizOrtografica, alturaNaTela } from './projecao.js';
 
 // ------------------------------------------------------------- renderizador
@@ -42,12 +44,12 @@ scene.add(zelador);
 // Um à frente de cada quadro, girado para encarar o centro do salão.
 const DIST_PAREDE = 8.2, ALT_FANTASMA = 2.2;
 const fantasmas = [
-  { nome: 'Fantasma Norte (Conde)',     cor: 0x7cff9e, pos: [0, ALT_FANTASMA, -DIST_PAREDE] },
-  { nome: 'Fantasma Leste (Floresta)',  cor: 0x6fb6ff, pos: [DIST_PAREDE, ALT_FANTASMA, 0] },
-  { nome: 'Fantasma Sul (Memento)',     cor: 0xc47bff, pos: [0, ALT_FANTASMA, DIST_PAREDE] },
-  { nome: 'Fantasma Oeste (Castelo)',   cor: 0xffa04d, pos: [-DIST_PAREDE, ALT_FANTASMA, 0] },
-].map(({ nome, cor, pos }) => {
-  const f = new Fantasma({ cor, nome });
+  { nome: 'Fantasma Norte (Conde)',     cor: 0x7cff9e, forma: 'circulo',   pos: [0, ALT_FANTASMA, -DIST_PAREDE] },
+  { nome: 'Fantasma Leste (Floresta)',  cor: 0x6fb6ff, forma: 'triangulo', pos: [DIST_PAREDE, ALT_FANTASMA, 0] },
+  { nome: 'Fantasma Sul (Memento)',     cor: 0xc47bff, forma: 'quadrado',  pos: [0, ALT_FANTASMA, DIST_PAREDE] },
+  { nome: 'Fantasma Oeste (Castelo)',   cor: 0xffa04d, forma: 'losango',   pos: [-DIST_PAREDE, ALT_FANTASMA, 0] },
+].map(({ nome, cor, forma, pos }) => {
+  const f = new Fantasma({ cor, nome, forma });
   f.position.set(...pos);
   f.alturaBase = pos[1];
   f.lookAt(0, pos[1], 0);              // +Z local apontando para o centro
@@ -57,7 +59,7 @@ const fantasmas = [
 
 // Fantasma Chefe: mesma classe, escala 2×, vermelho. Desperta no centro do
 // salão depois da 4ª captura (o Jogo controla quando ele aparece).
-const chefe = new Fantasma({ cor: 0xff2a2a, nome: 'Fantasma Chefe', chefe: true });
+const chefe = new Fantasma({ cor: 0xff2a2a, nome: 'Fantasma Chefe', chefe: true, forma: 'estrela' });
 chefe.position.set(0, 2.8, 0);
 chefe.alturaBase = 2.8;
 scene.add(chefe);
@@ -351,21 +353,29 @@ function imagensParaExportar() {
 }
 
 // ------------------------------------------------------------------ entrada
-const teclas = new Set();
-let pedidoEsquiva = false;
+// Movimento, mira, aspirador e esquiva vêm de Entrada (teclado remapeável + controle);
+// aqui ficam as teclas fixas: menu, pausa e inspeção técnica.
+const entrada = new Entrada();
+const TELAS_COM_ENTER = new Set(['menu', 'pausa', 'vitoria', 'derrota']);
+let remapeando = null;        // ação esperando uma tecla na tela "Controles"
 addEventListener('keydown', (e) => {
-  teclas.add(e.code);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  if (remapeando) {
+    e.preventDefault();
+    const erro = e.code === 'Escape' ? null : entrada.remapear(remapeando, e.code);
+    remapeando = null;
+    mostrarControles(erro);
+    return;
+  }
   if (e.repeat) return;
-  if (e.code === 'Enter') { jogo.acaoPrincipal(); travarMouse(); }
+  if (e.code === 'Enter' && (jogo.jogando || TELAS_COM_ENTER.has(jogo.hud.telaAtual))) { jogo.acaoPrincipal(); travarMouse(); }
   // Sandbox: B entra (do menu, da pausa ou do fim); J chama o Chefe; F congela os fantasmas
   if (e.code === 'KeyB' && !jogo.jogando) { jogo.iniciarSandbox(); travarMouse(); }
   if (e.code === 'KeyJ') jogo.despertarChefeAgora();
   if (e.code === 'KeyF') jogo.alternarCongelar();
-  if (e.code === 'Backspace') { e.preventDefault(); if (['pausa', 'vitoria', 'derrota'].includes(jogo.estado)) jogo.voltarAoMenu(); }
+  if (e.code === 'Backspace') { e.preventDefault(); voltarTela(); }
   // (o Esc que solta a trava do mouse já pausou via pointerlockchange: não despausar em seguida)
   if (e.code === 'Escape' && !(jogo.estado === 'pausa' && performance.now() - jogo.pausadoEm < 400)) jogo.alternarPausa();
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pedidoEsquiva = true;
   if (e.code === 'KeyM') alternarMatrizes();
   if (e.code === 'KeyN') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
   if (e.code === 'KeyI') document.body.classList.toggle('sem-paineis');
@@ -379,8 +389,7 @@ addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') alternarRelevo();
   if (e.code === 'KeyX') baixarZip(imagensParaExportar(), 'texturas_mansao_assombrada.zip');
 });
-addEventListener('keyup', (e) => teclas.delete(e.code));
-addEventListener('blur', () => { teclas.clear(); mouseSucao = false; });   // evita tecla "presa" ao trocar de janela
+addEventListener('blur', () => { mouseSucao = false; });   // evita clique "preso" ao trocar de janela
 
 // Mouse: clique segura o aspirador; com o ponteiro travado (Pointer Lock) o
 // movimento horizontal gira o zelador sem o cursor sair da janela.
@@ -405,17 +414,58 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
 addEventListener('pointerup', (e) => { if (e.button === 0) mouseSucao = false; });
 // Telas (menu, pausa, fim): um botão com data-acao executa a ação dele; fora do menu,
 // um clique em qualquer lugar continua ou recomeça (como antes).
+const telaEl = document.getElementById('tela');
+const opcoes = carregarOpcoes();
+function aplicarOpcoes() { som.definirVolumes(opcoes.volMusica, opcoes.volEfeitos); }
+function mostrarOpcoes() { jogo.hud.mostrarTela('opcoes', { opcoes }); }
+function mostrarControles(erro = null) {
+  jogo.hud.mostrarTela('controles', { atalhos: entrada.atalhos, aguardando: remapeando, erro, NOMES_ACOES, nomeTecla });
+}
+// Backspace / botão B do controle: volta uma tela (Controles → Opções → menu; pausa e fim → menu)
+function voltarTela() {
+  const t = jogo.hud.telaAtual;
+  if (t === 'controles') mostrarOpcoes();
+  else if (t === 'opcoes') jogo.mostrarMenu();
+  else if (['pausa', 'vitoria', 'derrota'].includes(jogo.estado)) jogo.voltarAoMenu();
+}
 const ACOES_TELA = {
   jogar: () => jogo.reiniciar(),
   tutorial: () => jogo.iniciarTutorial(),
   sandbox: () => jogo.iniciarSandbox(),
+  opcoes: mostrarOpcoes,
+  controles: () => mostrarControles(),
+  voltar: voltarTela,
+  remapear: (botao) => { remapeando = botao.dataset.remapear; mostrarControles(); },
+  'atalhos-padrao': () => { entrada.restaurarPadrao(); mostrarControles(); },
 };
-document.getElementById('tela').addEventListener('click', (e) => {
+telaEl.addEventListener('click', (e) => {
   const botao = e.target.closest('[data-acao]');
-  if (botao) ACOES_TELA[botao.dataset.acao]?.();
+  if (botao) ACOES_TELA[botao.dataset.acao]?.(botao);
   else if (jogo.estado !== 'menu') jogo.acaoPrincipal();
   travarMouse();
 });
+// controles da tela Opções (volumes e caixas de seleção)
+telaEl.addEventListener('input', (e) => {
+  const k = e.target.dataset.opcao;
+  if (!k) return;
+  opcoes[k] = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
+  salvarOpcoes(opcoes);
+  aplicarOpcoes();
+});
+
+// Controle no menu e nas telas: direcional/analógico escolhe o botão, A confirma,
+// B volta, Start pausa/continua. Durante o jogo, Start pausa.
+function controleNasTelas(pad) {
+  const telaVisivel = telaEl.classList.contains('visivel');
+  if (!telaVisivel) { if (pad.START) jogo.pausar(); return; }
+  const botoes = [...telaEl.querySelectorAll('button')];
+  const atual = botoes.indexOf(document.activeElement);
+  const passo = (pad.BAIXO || pad.DIR ? 1 : 0) - (pad.CIMA || pad.ESQ ? 1 : 0);
+  if (passo && botoes.length) botoes[(atual + passo + botoes.length) % botoes.length].focus();
+  if (pad.A) { if (atual >= 0) botoes[atual].click(); else jogo.acaoPrincipal(); }
+  if (pad.B) voltarTela();
+  if (pad.START && jogo.estado === 'pausa') jogo.continuar();
+}
 addEventListener('mousemove', (e) => {
   if (modo === 'terceira' && jogo.jogando) zelador.rotation.y -= e.movementX * (document.pointerLockElement ? 0.0035 : 0.006);   // mira horizontal
   if (modo !== 'terceira') atualizarCursor(e);
@@ -489,7 +539,7 @@ function resolverColisoes(p) {
 const som = new Som();
 const nomesQuadros = ['I. O Conde Sombrio', 'II. Floresta da Lua Cheia', 'III. Memento Mori', 'IV. Castelo da Tempestade'];
 const jogo = new Jogo({
-  scene, zelador, fantasmas, chefe, som, hud: new Hud(), resolverColisoes,
+  scene, zelador, fantasmas, chefe, som, opcoes, hud: new Hud(), resolverColisoes,
   quadros: nomesQuadros.map((n) => sala.grupo.getObjectByName('Quadro: ' + n)),   // na ordem N, L, S, O
 });
 
@@ -503,13 +553,13 @@ function quadro(agora) {
   anterior = agora; tempo += dt;
 
   // entrada → direção de movimento no mundo, relativa à orientação do zelador (W = frente, D = direita)
-  const yaw = zelador.rotation.y;
-  const frente = (teclas.has('KeyW') || teclas.has('ArrowUp') ? 1 : 0) - (teclas.has('KeyS') || teclas.has('ArrowDown') ? 1 : 0);
-  const lado = (teclas.has('KeyD') || teclas.has('ArrowRight') ? 1 : 0) - (teclas.has('KeyA') || teclas.has('ArrowLeft') ? 1 : 0);
-  if (jogo.jogando && (teclas.has('KeyQ') || teclas.has('KeyE'))) {
-    zelador.rotation.y += dt * 2.2 * ((teclas.has('KeyQ') ? 1 : 0) - (teclas.has('KeyE') ? 1 : 0));
+  const ent = entrada.ler();
+  controleNasTelas(entrada.pad);
+  if (jogo.jogando && ent.giro) {
+    zelador.rotation.y += dt * ent.giro;
     cursorAtivo = false;
   }
+  const yaw = zelador.rotation.y, { frente, lado } = ent;
   if (modo === 'terceira') {
     // 3ª pessoa: a câmera fica atrás do zelador, então "frente" = para onde ELE olha
     mov.set(Math.sin(yaw) * frente - Math.cos(yaw) * lado, 0, Math.cos(yaw) * frente + Math.sin(yaw) * lado);
@@ -523,8 +573,7 @@ function quadro(agora) {
   if (mov.lengthSq() > 0) mov.normalize();
 
   // regras do jogo: movimento, fantasmas, captura, dano, pontuação, fim de partida
-  jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || teclas.has('Space'), esquivar: pedidoEsquiva });
-  pedidoEsquiva = false;
+  jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || ent.succao, esquivar: ent.esquivar });
 
   if (jogo.estado !== 'pausa') {
     zelador.atualizar(dt, tempo);
@@ -573,6 +622,7 @@ addEventListener('resize', () => {
 });
 
 definirModo('terceira');
+aplicarOpcoes();
 atualizarHudLuzes();
 atualizarHudTexturas();
 atualizarHudProjecao();
