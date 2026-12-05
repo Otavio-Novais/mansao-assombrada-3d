@@ -93,7 +93,6 @@ export class Jogo {
     this.gemas = [];
     this.empurrao = new THREE.Vector3();
     this.empurraoPendente = new THREE.Vector3();   // aplicado depois da pausa de impacto
-    this.puxao = new THREE.Vector3();
     this.dirEsquiva = new THREE.Vector3();
     this.modo = 'desafio';          // 'desafio' (60 s, no salão) ou 'noite' (sala por sala)
     this.progresso = carregarProgresso();   // moedas e melhorias da Oficina (valem na Noite)
@@ -419,7 +418,6 @@ export class Jogo {
     this.alvo = null;                 // fantasma sendo aspirado (para o HUD)
     this.ultimoTique = Infinity;
     this.empurrao.set(0, 0, 0);
-    this.puxao.set(0, 0, 0);
 
     this.#aplicarCone();
     z.mostrarBateria(null);
@@ -504,7 +502,6 @@ export class Jogo {
 
     // fantasmas
     this.alvo = null;
-    this.puxao.set(0, 0, 0);
     this.puxandoContra = false;
     for (const f of this.todos) this.#atualizarFantasma(f, dt, t, entrada);
     this.#separarFantasmas();
@@ -602,7 +599,7 @@ export class Jogo {
       const fator = this.alvo ? R.FATOR_VEL_ASPIRANDO : 1;   // alvo do quadro anterior
       desloc.copy(e.dir).multiplyScalar(R.VELOCIDADE * fator * dt);
     }
-    desloc.addScaledVector(this.empurrao, dt).addScaledVector(this.puxao, dt);
+    desloc.addScaledVector(this.empurrao, dt);
     this.empurrao.multiplyScalar(Math.exp(-dt * 6));
 
     if (desloc.lengthSq() > 0) {
@@ -883,8 +880,9 @@ export class Jogo {
       this.#levarDano(f, ux, uz);
   }
 
-  // Cabo de guerra: o fantasma puxa numa direção discreta (dirPuxao) que troca a cada
-  // PUXAO_TROCA s. a = dir · (−dirPuxao) mede se o zelador anda contra ela (a > 0,5:
+  // Cabo de guerra: o fantasma foge numa direção discreta (dirPuxao) que troca a cada
+  // PUXAO_TROCA s; a seta nos pés do zelador aponta o contrário, para onde o jogador deve
+  // dirigi-lo. a = dir · (−dirPuxao) mede se ele anda para lá (a > 0,5:
   // sucção rápida), a favor (a < −0,2: o fantasma recupera HP) ou fica parado/de lado.
   // Devolve true se o fantasma foi capturado neste quadro.
   #cabodeGuerra(f, g, dt, e, ux, uz) {
@@ -925,18 +923,17 @@ export class Jogo {
     if (f.chefe && this.#checarFase(f, g)) return false;
     if (!this.alvo || g.hp / g.hpMax < this.alvo.jg.hp / this.alvo.jg.hpMax) this.alvo = f;
 
-    // o fantasma foge na direção do puxão e arrasta o zelador junto
-    const fuga = f.chefe ? R.FUGA_CHEFE : R.FUGA, forca = f.chefe ? R.PUXAO_CHEFE : R.PUXAO;
-    f.position.addScaledVector(p, fuga * dt);
-    this.puxao.addScaledVector(p, forca);
+    // o fantasma foge na direção do puxão; o zelador só se move pelo jogador
+    f.position.addScaledVector(p, (f.chefe ? R.FUGA_CHEFE : R.FUGA) * dt);
 
-    // seta no chão, sob o fantasma; verde quando o puxão está certo
-    const seta = g.seta;
+    // seta no chão à frente dos pés do zelador, apontando para onde ele deve ir
+    // (contra o puxão); verde quando o jogador a segue
+    const seta = g.seta, z = this.zelador.position;
     seta.visible = true;
-    seta.position.set(f.position.x, 0.04, f.position.z);
-    seta.rotation.y = Math.atan2(p.x, p.z);
+    seta.position.set(z.x - p.x * R.DIST_SETA_PUXAO, 0.04, z.z - p.z * R.DIST_SETA_PUXAO);
+    seta.rotation.y = Math.atan2(-p.x, -p.z);
     seta.material.color.copy(certo ? COR_PUXAO_CERTO : f.cor);
-    seta.scale.setScalar(f.escalaBase * (1 + 0.35 * g.tensao));
+    seta.scale.setScalar(1 + 0.35 * g.tensao);
 
     const taxaParticulas = (f.chefe ? 170 : 110) * (certo ? 2 : 1);
     this.particulas.emitir(f, dt, taxaParticulas);

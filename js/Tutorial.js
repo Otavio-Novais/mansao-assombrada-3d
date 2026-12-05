@@ -38,7 +38,7 @@ const PASSOS = [
     concluido: (j, tut) => ['capturado', 'contido'].includes(tut.alvo.jg.estado),
   },
   {
-    frase: 'Outro fantasma! Ao aspirar, ande contra a seta no chão até ela ficar verde',
+    frase: 'Outro fantasma! Ao aspirar, ande para onde aponta a seta no chão até ela ficar verde',
     iniciar(j, tut) { tut.alvo = j.soltarManso(1); },
     concluido: (j, tut) => tut.alvo.jg.certo,
   },

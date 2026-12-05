@@ -104,7 +104,7 @@ export class Hud {
     if (j.alvo && j.jogando) {
       const g = j.alvo.jg, p = Math.max(0, g.hp) / g.hpMax;
       this.#definir('alvo', 'opacity', '1');
-      this.#definir('alvo-nome', 'text', `${j.alvo.name}${j.puxandoContra ? ' — puxando certo!' : ' — puxe contra a seta'}`);
+      this.#definir('alvo-nome', 'text', `${j.alvo.name}${j.puxandoContra ? ' — puxando certo!' : ' — siga a seta no chão'}`);
       this.#definir('alvo-hp', 'width', (p * 100).toFixed(1) + '%');
       $('alvo-hp').style.background = hex(j.alvo.cor);
       this.#definir('alvo-txt', 'text', `${Math.ceil(Math.max(0, g.hp) * 100)}%`);

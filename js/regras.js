@@ -107,8 +107,7 @@ export const REGRAS = {
   VEL_CHEFE: 1.9,
   FUGA: 1.0,                  // m/s tentando escapar do aspirador
   FUGA_CHEFE: 1.3,
-  PUXAO: 0.7,                 // m/s com que o fantasma arrasta o zelador
-  PUXAO_CHEFE: 1.2,
+  DIST_SETA_PUXAO: 0.8,       // m à frente dos pés do zelador onde fica a seta de para onde ir
   VEL_RECUO: 2.4,             // m/s depois de atacar
   DURACAO_RECUO: 1.4,         // s
   DIST_TOQUE: 0.8,            // m — encostou no zelador

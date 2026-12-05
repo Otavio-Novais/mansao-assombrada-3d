@@ -155,10 +155,10 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 - distância zelador → fantasma: `0,8 m ≤ d ≤ 7,5 m`;
 - ângulo: `F · D = cos θ ≥ cos 28°`, com `F` a direção frontal do zelador e `D` a direção ao fantasma (ambos unitários);
 - 0,25 s dentro do cone **atordoa** o fantasma (rosto assustado, estrelas, corpo piscando); ele fica atordoado por mais 1,2 s depois de sair da luz e não se move nem causa dano;
-- com o aspirador ligado começa um **cabo de guerra**: o fantasma puxa numa direção que muda a cada 0,8–1,5 s (sempre pelo menos 60° da anterior), mostrada por uma **seta no chão** sob ele, e arrasta o zelador junto. Com `a = direção · (−puxão)`:
-  - `a > 0,5` (andando **contra** a seta): o HP cai 60 %/s, a seta fica verde e as partículas engrossam;
+- com o aspirador ligado começa um **cabo de guerra**: o fantasma puxa numa direção que muda a cada 0,8–1,5 s (sempre pelo menos 60° da anterior), e uma **seta no chão**, à frente dos pés do zelador, aponta o contrário: para onde o jogador deve **dirigi-lo**. O fantasma não arrasta o zelador — ele só se move pelo jogador. Com `a = direção · (−puxão)`:
+  - `a > 0,5` (andando **para onde a seta aponta**): o HP cai 60 %/s, a seta fica verde e as partículas engrossam;
   - parado ou de lado: o HP cai 25 %/s (≈ 4 s num fantasma comum; o Chefe tem 200 %);
-  - `a < −0,2` (andando a favor do fantasma): ele **recupera** 15 %/s;
+  - `a < −0,2` (andando no sentido oposto ao da seta, a favor do fantasma): ele **recupera** 15 %/s;
   - nos 0,3 s logo depois de cada troca (tempo de reação), andar a favor ainda não conta como erro;
   - capturar sem nenhum momento andando a favor é uma **captura perfeita** (+50 pontos);
 - sem estar atordoado, o fantasma recupera 8 %/s de HP.
