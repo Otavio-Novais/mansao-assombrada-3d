@@ -23,7 +23,8 @@ export const REGRAS = {
   GIRO_ANALOGICO: 2.8,        // rad/s com o analógico direito no máximo
   ZONA_MORTA: 0.15,           // fração do curso dos analógicos ignorada
   GATILHO: 0.5,               // fração do curso do gatilho para contar como apertado
-  FATOR_VEL_ASPIRANDO: 0.55,  // anda mais devagar enquanto segura um fantasma
+  FATOR_VEL_ASPIRANDO: 0.3,   // × velocidade segurando um fantasma (≈ 0,96 m/s: mais lento que a fuga dele)
+  FATOR_VEL_ASPIRADOR: 0.75,  // × velocidade com o aspirador ligado e sem fantasma
   VEL_ESQUIVA: 9,             // m/s durante a esquiva
   DURACAO_ESQUIVA: 0.22,      // s (invulnerável durante a esquiva)
   RECARGA_ESQUIVA: 1.2,       // s
@@ -72,6 +73,7 @@ export const REGRAS = {
   TEMPO_LENCOL: 1.0,          // s aspirando um lençol ou cortina (na luz da lanterna) para arrancá-lo
   CHANCE_GEMA_LENCOL: 0.35,   // probabilidade de um lençol/cortina revelar uma gema
   CHANCE_MOEDA_LENCOL: 0.5,   // probabilidade de revelar uma moeda (só na Noite; senão, nada)
+  RAIO_PREMIO: 0.3,           // m de folga entre o pouso de uma gema/moeda e paredes ou móveis
   DIST_PREMIO_LENCOL: 1.0,    // m do centro do lençol/cortina até onde cai a gema ou moeda (rumo ao zelador)
   SALTO_PREMIO_ALTURA: 1.4,   // m que a gema/moeda sobe ao saltar do lençol (para ser vista por cima do zelador)
   SALTO_PREMIO_TEMPO: 1.0,    // s do salto até pousar (só então pode ser coletada)

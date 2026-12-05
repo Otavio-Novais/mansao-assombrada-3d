@@ -595,11 +595,13 @@ export class Jogo {
     }
 
     const desloc = new THREE.Vector3();
+    // lento com o aspirador: bem lento segurando um fantasma (alvo do quadro anterior)
+    let fator = this.alvo ? R.FATOR_VEL_ASPIRANDO : e.succao ? R.FATOR_VEL_ASPIRADOR : 1;
     if (this.esquiva > 0) {
       this.esquiva -= dt;
+      fator = 1;
       desloc.copy(this.dirEsquiva).multiplyScalar(R.VEL_ESQUIVA * dt);
     } else {
-      const fator = this.alvo ? R.FATOR_VEL_ASPIRANDO : 1;   // alvo do quadro anterior
       desloc.copy(e.dir).multiplyScalar(R.VELOCIDADE * fator * dt);
     }
     desloc.addScaledVector(this.empurrao, dt);
@@ -610,7 +612,7 @@ export class Jogo {
       this.sala.colidir(z.position, R.RAIO_ZELADOR);
     }
     const andando = e.dir.lengthSq() > 0 || this.esquiva > 0;
-    z.velocidade = damp(z.velocidade, andando ? 1 : 0, 10, dt);
+    z.velocidade = damp(z.velocidade, andando ? fator : 0, 10, dt);   // passada acompanha a lentidão
   }
 
   #levarDano(f, ux, uz) {

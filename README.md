@@ -155,7 +155,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 - distância zelador → fantasma: `0,8 m ≤ d ≤ 7,5 m`;
 - ângulo: `F · D = cos θ ≥ cos 28°`, com `F` a direção frontal do zelador e `D` a direção ao fantasma (ambos unitários);
 - 0,25 s dentro do cone **atordoa** o fantasma (rosto assustado, estrelas, corpo piscando); ele fica atordoado por mais 1,2 s depois de sair da luz e não se move nem causa dano;
-- com o aspirador ligado começa um **cabo de guerra**: o fantasma puxa numa direção que muda a cada 0,8–1,5 s (sempre pelo menos 60° da anterior), e uma **seta no chão**, à frente dos pés do zelador, aponta o contrário: para onde o jogador deve **dirigi-lo**. O fantasma não arrasta o zelador — ele só se move pelo jogador. Com `a = direção · (−puxão)`:
+- com o aspirador ligado começa um **cabo de guerra**: o fantasma puxa numa direção que muda a cada 0,8–1,5 s (sempre pelo menos 60° da anterior), e uma **seta no chão**, à frente dos pés do zelador, aponta o contrário: para onde o jogador deve **dirigi-lo**. O fantasma não arrasta o zelador — ele só se move pelo jogador, e devagar: segurando um fantasma anda a **30 %** da velocidade (`FATOR_VEL_ASPIRANDO`), para seguir a seta sem perder o fantasma do cone; com o aspirador ligado e sem fantasma, a **75 %** (`FATOR_VEL_ASPIRADOR`). A passada da animação acompanha a lentidão. Com `a = direção · (−puxão)`:
   - `a > 0,5` (andando **para onde a seta aponta**): o HP cai 60 %/s, a seta fica verde e as partículas engrossam;
   - parado ou de lado: o HP cai 25 %/s (≈ 4 s num fantasma comum; o Chefe tem 200 %);
   - `a < −0,2` (andando no sentido oposto ao da seta, a favor do fantasma): ele **recupera** 15 %/s;
