@@ -17,6 +17,9 @@ export const REGRAS = {
   // zelador
   VELOCIDADE: 3.2,            // m/s
   GIRO_TECLADO: 2.2,          // rad/s girando com Q / E
+  SENS_MOUSE_TRAVADO: 0.0035, // rad/px de mouse com o ponteiro travado (Pointer Lock)
+  SENS_MOUSE_LIVRE: 0.006,    // rad/px sem a trava
+  SALTO_MOUSE: 250,           // px num só evento acima disso = salto do navegador, ignorado
   GIRO_ANALOGICO: 2.8,        // rad/s com o analógico direito no máximo
   ZONA_MORTA: 0.15,           // fração do curso dos analógicos ignorada
   GATILHO: 0.5,               // fração do curso do gatilho para contar como apertado
@@ -174,6 +177,13 @@ export function definirAnguloCone(rad) {
 // F = (sen yaw, cos yaw) é a direção frontal do zelador (frente = +Z local),
 // D = (G − Z) / |G − Z| é a direção unitária do zelador ao fantasma.
 // O fantasma está no cone se DIST_MIN ≤ d ≤ DIST_MAX e F · D = cos θ ≥ cos(cone.angulo) (28° por padrão).
+// Giro (rad) causado por um evento de mouse de dx px; 0 para os saltos espúrios que
+// alguns navegadores entregam com Pointer Lock (centenas de px num único evento).
+export function giroDoMouse(dx, travado) {
+  if (Math.abs(dx) > REGRAS.SALTO_MOUSE) return 0;
+  return -dx * (travado ? REGRAS.SENS_MOUSE_TRAVADO : REGRAS.SENS_MOUSE_LIVRE);
+}
+
 export function analisarMira(zx, zz, yaw, gx, gz) {
   const dx = gx - zx, dz = gz - zz;
   const d = Math.hypot(dx, dz);

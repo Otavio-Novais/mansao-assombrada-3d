@@ -95,6 +95,8 @@ Personagens montados como hierarquias de `THREE.Group` com primitivas (`Cylinder
 
 A matriz de projeção é definida no construtor, recalculada por `updateProjectionMatrix()` (redimensionamento e troca de FOV com **P**) e aplicada em `renderer.render(scene, camera)`.
 
+**Mira pelo mouse (3ª pessoa):** o ponteiro é travado com `requestPointerLock({ unadjustedMovement: true })` (movimento cru, sem a aceleração do sistema; se o navegador recusar, trava sem a opção). Alguns navegadores entregam, de vez em quando, um `movementX` de centenas de pixels num único evento — sobretudo logo depois de travar; `giroDoMouse()` em `js/regras.js` ignora eventos acima de `SALTO_MOUSE` (250 px), e o primeiro movimento depois de travar é descartado. A câmera de 3ª pessoa fica sempre dentro dos limites da sala atual.
+
 Na **vista do topo** e na **câmera livre** a mira deixa de ser feita pelo giro do mouse: o cursor é convertido em coordenadas normalizadas (NDC), um `Raycaster` lança um raio da câmera por esse ponto e a interseção com o plano `y = 1,14 m` (altura do bocal) define o alvo; o zelador gira com `yaw = atan2(Δx, Δz)`. O movimento passa a ser relativo à câmera: a direção de visão projetada no chão é a "frente" e `frente × cima` é a "direita". Na câmera livre o centro da órbita acompanha o zelador.
 
 ### Interface e fontes

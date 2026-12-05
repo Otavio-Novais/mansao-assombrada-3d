@@ -14,7 +14,7 @@ import { Som } from './Som.js';
 import { Entrada, NOMES_ACOES, nomeTecla } from './Entrada.js';
 import { carregarOpcoes, salvarOpcoes } from './opcoes.js';
 import { comprar } from './progresso.js';
-import { REGRAS } from './regras.js';
+import { REGRAS, giroDoMouse } from './regras.js';
 
 // ------------------------------------------------------- modo desenvolvedor
 // Ligado: todas as teclas e painéis técnicos da apresentação. Desligado: só o jogo.
@@ -166,8 +166,10 @@ function alternarMapa() {
 
 function posicionarTerceira(fator) {
   posDesejada.copy(OFFSET_3P).applyAxisAngle(THREE.Object3D.DEFAULT_UP, zelador.rotation.y).add(zelador.position);
-  posDesejada.x = THREE.MathUtils.clamp(posDesejada.x, -9.6, 9.6);
-  posDesejada.z = THREE.MathUtils.clamp(posDesejada.z, -9.6, 9.6);
+  // a câmera não sai da sala atual (limites da sala menos uma margem)
+  const L = jogo.sala.limites, m = 0.4;
+  posDesejada.x = THREE.MathUtils.clamp(posDesejada.x, L.minX + m, L.maxX - m);
+  posDesejada.z = THREE.MathUtils.clamp(posDesejada.z, L.minZ + m, L.maxZ - m);
   camera.position.lerp(posDesejada, fator);
   const yaw = zelador.rotation.y;
   const frente = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -407,15 +409,21 @@ addEventListener('blur', () => { mouseSucao = false; });   // evita clique "pres
 
 // Mouse: clique segura o aspirador; com o ponteiro travado (Pointer Lock) o
 // movimento horizontal gira o zelador sem o cursor sair da janela.
-let mouseSucao = false, saindoDaTrava = false;
+let mouseSucao = false, saindoDaTrava = false, ignorarMouse = false;
 function travarMouse() {
   if (modo !== 'terceira' || document.pointerLockElement || !jogo.jogando) return;
-  try { renderer.domElement.requestPointerLock()?.catch?.(() => {}); } catch { /* navegador sem Pointer Lock */ }
+  // movimento cru do mouse (sem aceleração do sistema, que causa saltos); se o navegador
+  // não aceitar a opção, trava sem ela
+  const el = renderer.domElement;
+  try {
+    el.requestPointerLock({ unadjustedMovement: true })?.catch?.(() => el.requestPointerLock()?.catch?.(() => {}));
+  } catch { /* navegador sem Pointer Lock */ }
 }
 document.addEventListener('pointerlockchange', () => {
   // perder a trava durante a partida (Esc do navegador) pausa o jogo
   if (!document.pointerLockElement && jogo.jogando && !saindoDaTrava) jogo.pausar();
   saindoDaTrava = false;
+  ignorarMouse = !!document.pointerLockElement;   // o 1º movimento depois de travar costuma vir com um salto
 });
 // pointerdown/pointerup (e não mousedown): o OrbitControls também escuta eventos de
 // ponteiro no canvas, e assim nenhum dos dois "rouba" o clique do outro.
@@ -511,7 +519,8 @@ function controleNasTelas(pad) {
   if (pad.START && jogo.estado === 'pausa') jogo.continuar();
 }
 addEventListener('mousemove', (e) => {
-  if (modo === 'terceira' && jogo.jogando) zelador.rotation.y -= e.movementX * (document.pointerLockElement ? 0.0035 : 0.006);   // mira horizontal
+  if (ignorarMouse) { ignorarMouse = false; return; }
+  if (modo === 'terceira' && jogo.jogando) zelador.rotation.y += giroDoMouse(e.movementX, !!document.pointerLockElement);   // mira horizontal
   if (modo !== 'terceira') atualizarCursor(e);
 });
 

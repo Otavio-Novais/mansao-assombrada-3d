@@ -1,7 +1,7 @@
 // Testes das funções puras de js/regras.js (npm test → node --test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REGRAS, NOTAS, MELHORIAS, analisarMira, cone, definirAnguloCone, efeitosMelhorias, notaFinal, placarFinal } from '../js/regras.js';
+import { REGRAS, NOTAS, MELHORIAS, analisarMira, cone, definirAnguloCone, efeitosMelhorias, giroDoMouse, notaFinal, placarFinal } from '../js/regras.js';
 
 const graus = (g) => g * Math.PI / 180;
 // fantasma a 5 m, desviado `a` graus da frente do zelador (yaw 0 = frente +Z)
@@ -58,4 +58,11 @@ test('melhorias: sucção +10 %, bateria +20 e cone +2° por nível, até 34°',
 test('nota sem cronômetro (Noite): vida e perfeitas valem 100', () => {
   assert.deepEqual(notaFinal({ tempoRestante: null, vidaPerdida: 0, perfeitas: 10, capturas: 10 }), { nota: 'S', pontos: 100 });
   assert.equal(notaFinal({ tempoRestante: null, vidaPerdida: REGRAS.VIDA_MAX / 2, perfeitas: 5, capturas: 10 }).pontos, 50);
+});
+
+test('mouse: saltos espúrios são ignorados, movimentos normais giram', () => {
+  assert.equal(giroDoMouse(900, true), 0);
+  assert.equal(giroDoMouse(-900, true), 0);
+  assert.ok(Math.abs(giroDoMouse(40, true) + 40 * REGRAS.SENS_MOUSE_TRAVADO) < 1e-12);
+  assert.ok(Math.abs(giroDoMouse(-40, false) - 40 * REGRAS.SENS_MOUSE_LIVRE) < 1e-12);
 });
