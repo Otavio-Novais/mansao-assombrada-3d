@@ -19,3 +19,6 @@ __pycache__/
 # Variáveis de ambiente / segredos
 .env
 .env.*
+
+# Build (Vite)
+dist/

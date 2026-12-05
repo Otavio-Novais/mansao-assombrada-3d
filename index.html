@@ -35,6 +35,15 @@
     #luzes .on { color: #9cff9c; } #luzes .off { color: #ff7a7a; }
     #painel { display: none; top: 118px; right: 12px; max-height: 60vh; overflow: auto; font-size: 11px; font-family: Consolas, monospace; }
     #painel.visivel { display: block; }
+    #matrizes { display: none; top: 84px; left: 12px; font-size: 12px; font-family: Consolas, monospace; }
+    #matrizes.visivel { display: block; }
+    #matrizes b, #matrizes th { color: #f2d995; }
+    #matrizes .lado { display: flex; gap: 18px; margin: 6px 0; }
+    #matrizes pre { margin: 2px 0 0; font-size: 12px; min-width: 37ch; }
+    #matrizes i { color: #b9a57c; }
+    #matrizes .ok { color: #9cff9c; } #matrizes .erro { color: #ff7a7a; }
+    #matrizes table { border-collapse: collapse; margin-top: 6px; }
+    #matrizes th, #matrizes td { padding: 1px 8px 1px 0; text-align: left; white-space: nowrap; }
     #painel table { border-collapse: collapse; }
     #painel th, #painel td { padding: 1px 6px; text-align: right; white-space: pre; }
     #painel th { color: #f2d995; border-bottom: 1px solid #7a5a2a; }
@@ -47,14 +56,17 @@
     #placar .valor { font-family: var(--fonte-hud); font-size: 26px; color: #f2d995; text-shadow: 2px 2px 0 #1a0a24; }
     #hud-tempo.alerta { color: #ff5a5a; animation: pisca 0.5s steps(2) infinite; }
     @keyframes pisca { 50% { opacity: 0.35; } }
-    .barra { position: relative; width: 170px; height: 16px; background: #2a1a1f; border: 1px solid #7a5a2a; border-radius: 3px; overflow: hidden; }
+    .barra { position: relative; width: 102px; height: 16px; background: #2a1a1f; border: 1px solid #7a5a2a; border-radius: 3px; overflow: hidden; }
     .barra > div { height: 100%; transition: width 0.15s; }
     #hud-vida.ok { background: linear-gradient(#6fe08a, #2f9a4a); } #hud-vida.medio { background: linear-gradient(#ffd35a, #c9921c); } #hud-vida.critico { background: linear-gradient(#ff6a6a, #b02020); }
+    #hud-bateria.ok { background: linear-gradient(#ffe98a, #c9a22a); } #hud-bateria.critico { background: linear-gradient(#ff6a6a, #b02020); }
+    #placar .oculto { display: none; }
     .barra span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; font-family: Consolas, monospace; color: #fff; text-shadow: 0 0 3px #000; }
-    .icone { display: inline-block; width: 14px; height: 14px; border-radius: 50% 50% 40% 40%; border: 2px solid var(--c); margin-right: 3px; opacity: 0.35; vertical-align: middle; }
-    .icone.ativo { opacity: 1; box-shadow: 0 0 6px var(--c); }
-    .icone.preso { opacity: 1; background: var(--c); box-shadow: 0 0 8px var(--c); }
-    .icone.chefe { width: 20px; height: 20px; }
+    .icone { display: inline-block; width: 16px; height: 16px; margin-right: 3px; opacity: 0.35; vertical-align: middle; }
+    .icone svg { width: 100%; height: 100%; display: block; }
+    .icone.ativo { opacity: 1; filter: drop-shadow(0 0 4px var(--c)); }
+    .icone.preso { opacity: 1; filter: drop-shadow(0 0 6px var(--c)); }
+    .icone.chefe { width: 22px; height: 22px; }
     #hud-capturas small { color: #b9a57c; margin-left: 4px; }
     #hud-esquiva { font-size: 11px; color: #8a7a5c; margin-top: 3px; } #hud-esquiva.pronta { color: #9cff9c; }
     #alvo { bottom: 90px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; font-size: 13px; opacity: 0; transition: opacity 0.2s; }
@@ -84,20 +96,33 @@
     #tela table.placar { margin: 10px auto; border-collapse: collapse; font-size: 15px; min-width: 380px; }
     #tela table.placar td { padding: 4px 10px; border-bottom: 1px solid #3a2a1a; text-align: right; } #tela table.placar td:first-child { text-align: left; }
     #tela table.placar tr.total td { font-size: 20px; color: #f2d995; border-bottom: none; }
-    #tela .recorde { color: #f2d995; } #tela .acao { margin-top: 14px; font-size: 16px; animation: respira 1.6s ease-in-out infinite; }
+    #tela .botoes { display: flex; gap: 12px; justify-content: center; margin: 16px 0 6px; flex-wrap: wrap; }
+    #tela button { font-family: var(--fonte-hud); font-size: 17px; color: #f2d995; background: #1d1028; border: 1px solid #7a5a2a; border-radius: 8px; padding: 10px 18px; cursor: pointer; min-width: 170px; }
+    #tela button small { display: block; font-family: inherit; font-size: 11px; color: #cdbb94; margin-top: 2px; }
+    #tela button:hover, #tela button:focus-visible { background: #2c1840; outline: 2px solid #f2d995; }
+    #tela button.destaque { border-color: #7cff9e; box-shadow: 0 0 14px rgba(124, 255, 158, 0.45); animation: respira 1.6s ease-in-out infinite; }
+    #tela details { margin-top: 10px; text-align: left; } #tela summary { cursor: pointer; color: #f2d995; font-family: var(--fonte-hud); text-align: center; }
+    #tela .opcoes { display: flex; flex-direction: column; gap: 12px; text-align: left; margin: 12px auto; max-width: 460px; color: #e6d6b0; }
+    #tela .opcoes small { display: block; color: #a89670; margin-left: 24px; }
+    #tela .opcoes select { margin-left: 10px; background: #1d1028; color: #f2d995; border: 1px solid #7a5a2a; padding: 3px; }
+    #tela .opcoes input[type=range] { width: 220px; vertical-align: middle; margin-left: 10px; }
+    #tela table.controles button.tecla { min-width: 150px; padding: 4px 10px; font-size: 14px; }
+    #tela .erro { color: #ff8a7a; }
+    #tela button[disabled] { opacity: 0.4; cursor: default; }
+    #tela table.oficina td { padding: 6px 10px; }
+    #tutorial { position: fixed; bottom: 14%; left: 0; right: 0; text-align: center; font-family: var(--fonte-hud); font-size: 26px; color: #f2f2d8; text-shadow: 0 0 10px #000, 0 0 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+    #tutorial.visivel { opacity: 1; }
+    #transicao { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
+    .seta-borda { position: fixed; display: none; width: 0; height: 0; pointer-events: none; border-top: 14px solid transparent; border-bottom: 14px solid transparent; border-left: 26px solid var(--c, #fff); filter: drop-shadow(0 0 6px var(--c, #fff)); animation: respira 0.8s ease-in-out infinite; }
+    #tela .recorde { color: #f2d995; }
+    #tela .nota { display: inline-block; vertical-align: middle; margin-right: 14px; font-family: var(--fonte-hud); font-size: 54px; line-height: 1; color: #f2d995; text-shadow: 0 0 16px currentColor; }
+    #tela .nota-S { color: #ffe27a; } #tela .nota-A { color: #7cff9e; } #tela .nota-B { color: #6fb6ff; } #tela .nota-C { color: #c47bff; } #tela .nota-D { color: #a89670; } #tela .acao { margin-top: 14px; font-size: 16px; animation: respira 1.6s ease-in-out infinite; }
     @keyframes respira { 50% { opacity: 0.45; } }
-    body.sem-paineis #status, body.sem-paineis #luzes, body.sem-paineis #controles, body.sem-paineis #titulo { display: none; }
+    body.sem-dev #status, body.sem-dev #luzes, body.sem-dev #painel, body.sem-dev #matrizes, body.sem-dev #controles { display: none !important; }
+    body.sem-paineis #status, body.sem-paineis #luzes, body.sem-paineis #matrizes, body.sem-paineis #controles, body.sem-paineis #titulo { display: none; }
     .x { color: #ff5555; } .y { color: #55ff55; } .z { color: #5599ff; }
   </style>
   <!-- Three.js r186 via CDN (módulos ES) -->
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
   <div id="app"></div>
@@ -115,6 +140,10 @@
       <div class="barra"><div id="hud-vida" class="ok" style="width:100%"></div><span id="hud-vida-txt">100 / 100</span></div>
       <div id="hud-esquiva" class="pronta">Esquiva [Shift]: pronta</div>
     </div>
+    <div id="hud-bateria-caixa" class="oculto">
+      <span class="rotulo">BATERIA</span>
+      <div class="barra"><div id="hud-bateria" class="ok" style="width:100%"></div><span id="hud-bateria-txt">100</span></div>
+    </div>
     <div><span class="rotulo">FANTASMAS</span><div id="hud-capturas"></div></div>
   </div>
 
@@ -125,9 +154,11 @@
 
   <div id="vinheta"></div>
   <div id="mensagem"></div>
+  <div id="tutorial"></div>
+  <div id="transicao"></div>
 
   <div id="status" class="caixa">
-    Câmera: <span id="hud-camera">—</span> · FOV: <span id="hud-fov">60°</span><br />
+    Câmera: <span id="hud-camera">—</span> · Projeção: <span id="hud-fov">perspectiva 60°</span><br />
     Texturas: <span id="hud-texturas">—</span><br />
     Zelador (X, Y, Z): <span id="hud-pos">—</span><br />
     FPS: <span id="hud-fps">—</span>
@@ -144,16 +175,19 @@
       Direção: 0° = Leste (+X), 90° = Norte (+Y), sentido anti-horário</div>
   </div>
 
+  <div id="matrizes" class="caixa"></div>
+
   <div id="controles" class="caixa">
     <div class="atalhos">
       <b>W A S D</b><span>mover</span>               <b>Mouse · Q E</b><span>mirar</span>
       <b>Clique · Espaço</b><span>aspirador</span>   <b>Shift</b><span>esquiva</span>
       <b>Enter</b><span>começar / reiniciar</span>   <b>Esc</b><span>pausa</span>
-      <b>B</b><span>modo Sandbox</span>              <b>M</b><span>som</span>
+      <b>B</b><span>modo Sandbox</span>              <b>N</b><span>som</span>
       <b>C</b><span>trocar câmera</span>             <b>P</b><span>FOV 60 / 100 / 30°</span>
       <b>1–5</b><span>ligar/desligar luzes</span>    <b>H</b><span>eixos, grade e colisores</span>
       <b>U</b><span>grade UV</span>                  <b>R</b><span>relevo</span>
       <b>X</b><span>exportar texturas</span>         <b>I</b><span>ocultar painéis</span>
+      <b>O</b><span>projeção ortográfica</span>   <b>M</b><span>matrizes de projeção</span>
     </div>
     <div class="nota"><b>Topo e livre:</b> W A S D seguem a tela, a mira segue o cursor · <b>livre:</b> botão direito gira, roda = zoom</div>
     <div class="nota"><b>Sandbox:</b> J chama o Chefe · F congela os fantasmas · Backspace (na pausa) volta ao menu</div>
@@ -161,6 +195,6 @@
 
   <div id="tela"><div class="cartao" id="tela-conteudo"></div></div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>

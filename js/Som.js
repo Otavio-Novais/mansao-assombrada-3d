@@ -1,5 +1,7 @@
 const ARQUIVO_MUSICA = 'audio/musica.mp3';
 const VOLUME_MUSICA = 0.35;   // 0 a 1 (os efeitos ficam por cima)
+const VOLUME_SUSSURRO = 0.5;  // ganho do sussurro de cada fantasma (antes da atenuação por distância)
+const CACANDO = new Set(['cacando', 'investida']);
 
 export class Som {
   constructor() {
@@ -7,6 +9,9 @@ export class Som {
     this.mudo = false;
     this.musica = null;
     this.semMusica = false;
+    this.sussurros = new Map();   // fantasma → { ganho, panner }
+    this.volMusica = 1;           // 0..1 (tela Opções)
+    this.volEfeitos = 1;
   }
 
 
@@ -15,7 +20,7 @@ export class Som {
     if (!this.musica) {
       this.musica = new Audio(ARQUIVO_MUSICA);
       this.musica.loop = true;
-      this.musica.volume = VOLUME_MUSICA;
+      this.musica.volume = VOLUME_MUSICA * this.volMusica;
       this.musica.addEventListener('error', () => { this.semMusica = true; this.musica = null; });
     }
     this.musica.muted = this.mudo;
@@ -30,7 +35,7 @@ export class Som {
       if (!this.ctx) {
         this.ctx = new (window.AudioContext || window.webkitAudioContext)();
         this.mestre = this.ctx.createGain();
-        this.mestre.gain.value = 0.5;
+        this.mestre.gain.value = this.mudo ? 0 : 0.5 * this.volEfeitos;
         this.mestre.connect(this.ctx.destination);
         this.#criarAspirador();
       }
@@ -40,14 +45,68 @@ export class Som {
 
   alternarMudo() {
     this.mudo = !this.mudo;
-    if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5, this.ctx.currentTime, 0.02);
+    if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5 * this.volEfeitos, this.ctx.currentTime, 0.02);
     if (this.musica) this.musica.muted = this.mudo;
     return this.mudo;
   }
 
+  // Sussurro em laço de um fantasma: ruído filtrado (passa-banda com LFO) → ganho →
+  // PannerNode HRTF. O ganho só abre enquanto ele caça ou investe.
+  #criarSussurro() {
+    const c = this.ctx;
+    const ruido = c.createBufferSource(); ruido.buffer = this.bufRuido; ruido.loop = true;
+    const filtro = c.createBiquadFilter(); filtro.type = 'bandpass';
+    filtro.frequency.value = 1600 + Math.random() * 900; filtro.Q.value = 7;
+    const lfo = c.createOscillator(), lfoGanho = c.createGain();
+    lfo.frequency.value = 0.35 + Math.random() * 0.5; lfoGanho.gain.value = 700;
+    lfo.connect(lfoGanho).connect(filtro.frequency);
+    const ganho = c.createGain(); ganho.gain.value = 0;
+    const panner = new PannerNode(c, {
+      panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.5, maxDistance: 25, rolloffFactor: 1.3,
+    });
+    ruido.connect(filtro).connect(ganho).connect(panner).connect(this.mestre);
+    ruido.start(); lfo.start();
+    return { ganho, panner };
+  }
+
+  // A cada quadro: o ouvinte acompanha a câmera e cada sussurro, o seu fantasma.
+  // ativo = false (menu, pausa, fim) fecha todos os sussurros.
+  atualizarSussurros(fantasmas, camera, ativo) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, L = c.listener;
+    camera.getWorldDirection(this.frente ??= camera.position.clone());
+    const p = camera.position, f = this.frente, u = camera.up;
+    if (L.positionX) {
+      L.positionX.setValueAtTime(p.x, t); L.positionY.setValueAtTime(p.y, t); L.positionZ.setValueAtTime(p.z, t);
+      L.forwardX.setValueAtTime(f.x, t); L.forwardY.setValueAtTime(f.y, t); L.forwardZ.setValueAtTime(f.z, t);
+      L.upX.setValueAtTime(u.x, t); L.upY.setValueAtTime(u.y, t); L.upZ.setValueAtTime(u.z, t);
+    } else {
+      L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z);
+    }
+    for (const fan of fantasmas) {
+      const cacando = ativo && CACANDO.has(fan.jg.estado);
+      let s = this.sussurros.get(fan);
+      if (!s) {
+        if (!cacando) continue;
+        s = this.#criarSussurro();
+        this.sussurros.set(fan, s);
+      }
+      const q = fan.position;
+      s.panner.positionX.setValueAtTime(q.x, t); s.panner.positionY.setValueAtTime(q.y, t); s.panner.positionZ.setValueAtTime(q.z, t);
+      s.ganho.gain.setTargetAtTime(cacando ? VOLUME_SUSSURRO * (fan.chefe ? 1.4 : 1) : 0, t, 0.15);
+    }
+  }
+
+  definirVolumes(musica, efeitos) {
+    this.volMusica = musica;
+    this.volEfeitos = efeitos;
+    if (this.musica) this.musica.volume = VOLUME_MUSICA * musica;
+    if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5 * efeitos, this.ctx.currentTime, 0.02);
+  }
+
   #criarAspirador() {
     const c = this.ctx;
-    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const buf = this.bufRuido = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);   // ruído branco (também dos sussurros)
     const dados = buf.getChannelData(0);
     for (let i = 0; i < dados.length; i++) dados[i] = Math.random() * 2 - 1;
     const ruido = c.createBufferSource(); ruido.buffer = buf; ruido.loop = true;
@@ -103,7 +162,12 @@ export class Som {
   captura()  { this.#sequencia([523, 659, 784, 1047], 0.07, { tipo: 'triangle', vol: 0.22 }); }
   dano()     { this.#tom(150, 0.35, { tipo: 'square', vol: 0.22, ate: 55 }); }
   gema()     { this.#tom(1319, 0.12, { tipo: 'triangle', vol: 0.2 }); this.#tom(1760, 0.22, { tipo: 'triangle', vol: 0.2, atraso: 0.08 }); }
+  trocaPuxao() { this.#tom(520, 0.09, { tipo: 'triangle', vol: 0.12, ate: 760 }); }
+  puxaoCerto() { this.#tom(880, 0.12, { tipo: 'sine', vol: 0.13, ate: 1320 }); }
   esquiva()  { this.#tom(380, 0.16, { vol: 0.12, ate: 900 }); }
+  rugido()   { this.#tom(110, 1.3, { tipo: 'sawtooth', vol: 0.26, ate: 42, vibrato: 14 }); this.#tom(70, 1.1, { tipo: 'square', vol: 0.12, ate: 35, atraso: 0.05 }); }
+  escudoCaiu() { this.#tom(1900, 0.5, { tipo: 'sawtooth', vol: 0.08, ate: 300 }); this.#tom(1300, 0.4, { tipo: 'sawtooth', vol: 0.06, ate: 200, atraso: 0.06 }); }
+  apagarVela() { this.#tom(420, 0.35, { tipo: 'triangle', vol: 0.1, ate: 140 }); }
   carga()    { this.#tom(180, 0.9, { tipo: 'sawtooth', vol: 0.12, ate: 520 }); }
   tique()    { this.#tom(1000, 0.05, { tipo: 'square', vol: 0.06 }); }
   vitoria()  { this.#sequencia([523, 659, 784, 1047, 1319, 1568], 0.11, { tipo: 'triangle', vol: 0.22 }); }

@@ -4,7 +4,11 @@
 // Origem: centro do corpo. Frente: eixo +Z local. Altura ≈ 1,3 m (escala 1).
 // ============================================================================
 import * as THREE from 'three';
+import { desenharForma } from './icones.js';
+import { TIPOS } from './regras.js';
 import { texturaEctoplasma, porMetro, uvEmMetros } from './texturas.js';
+
+const BRANCO_QUENTE = new THREE.Color(0xfff2c0);   // cor do escudo superaquecido
 
 // Uma única imagem em tons de cinza para todos os fantasmas: o material a
 // multiplica pela cor de cada um (map) e a usa para modular o brilho (emissiveMap).
@@ -23,10 +27,28 @@ const PERFIL = [
   [0.46, 0.0], [0.43, -0.2], [0.39, -0.36], [0.37, -0.42],
 ].map(([x, y]) => new THREE.Vector2(x, y));
 
+// Textura do ícone (Canvas 2D): forma branca com contorno escuro; a cor vem do material
+const ICONES = {};
+function texturaIcone(forma) {
+  if (ICONES[forma]) return ICONES[forma];
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  desenharForma(g, forma, 32, 32, 26);
+  g.fillStyle = '#fff'; g.fill();
+  g.lineWidth = 5; g.strokeStyle = '#140a1c'; g.lineJoin = 'round'; g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return (ICONES[forma] = t);
+}
+
 export class Fantasma extends THREE.Group {
-  constructor({ cor = 0x7cff9e, nome = 'Fantasma', chefe = false, luz = true } = {}) {
+  // tipo: chave de TIPOS (regras.js), que dá a cor e a forma; cor e forma podem ser trocadas (Chefe)
+  constructor({ tipo = 'cacador', cor = TIPOS[tipo].cor, nome = 'Fantasma', chefe = false, luz = true, forma = TIPOS[tipo].forma } = {}) {
     super();
-    this.name = nome;
+    this.name = nome;        // os comuns recebem o nome do tipo em definirTipo
+    this.tipo = tipo;
+    this.forma = forma;      // ícone sobre a cabeça e no HUD (icones.js)
+    this.visibilidade = 1;   // 0..1, multiplica a opacidade (tipo Sombra)
     this.cor = new THREE.Color(cor);
     this.semente = Math.random() * 10;
     this.alturaBase = 0;
@@ -144,14 +166,84 @@ export class Fantasma extends THREE.Group {
     }
     this.luzBase = this.luz ? this.luz.intensity : 0;
 
+    // ícone da forma sobre a cabeça (identifica o fantasma sem depender da cor)
+    this.icone = new THREE.Sprite(new THREE.SpriteMaterial({ map: texturaIcone(forma), color: this.cor, depthWrite: false }));
+    this.icone.name = 'Ícone';
+    this.icone.position.y = 1.0;
+    this.icone.scale.setScalar(0.32);
+    this.add(this.icone);
+
+    // Escudo emissivo na frente (+Z local) do Blindado: por isso a luz precisa vir por trás.
+    // Todo fantasma comum tem um (só aparece no tipo Blindado): o tipo muda a cada sala.
+    if (!chefe) {
+      this.escudo = malha(new THREE.SphereGeometry(0.56, 28, 12, Math.PI / 2 - 0.95, 1.9, 0.45, 1.7),
+        new THREE.MeshStandardMaterial({ color: this.cor, emissive: this.cor, emissiveIntensity: 1.5, metalness: 0.6,
+          roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }), [0, 0.05, 0]);
+      this.escudo.name = 'Escudo';
+      this.escudoAtivo = true;   // false enquanto o escudo está caído (superaquecido)
+      this.add(this.escudo);
+    }
+    // Sombra: todos os materiais transparentes desde a criação (trocar `transparent`
+    // depois recompilaria os shaders); a opacidade base de cada um fica guardada.
+    // Vale para todo fantasma comum, porque qualquer um pode virar Sombra numa sala.
+    if (!chefe) {
+      this.opacidades = new Map();
+      this.traverse((o) => {
+        if (!o.material || o === this.casca) return;
+        o.material.transparent = true;
+        this.opacidades.set(o.material, o.material.opacity);
+      });
+    }
+
+    // materiais tingidos com a cor do tipo (trocados por definirTipo)
+    this.tingidos = { cor: new Set(), emissivo: new Set() };
+    this.traverse((o) => {
+      if (!o.material || o === this.luz) return;
+      if (o.material.color?.equals(this.cor)) this.tingidos.cor.add(o.material);
+      if (o.material.emissive?.equals(this.cor)) this.tingidos.emissivo.add(o.material);
+    });
+    this.definirTipo(tipo, cor, forma);
+
     if (chefe) this.scale.set(2, 2, 2);  // Fantasma Chefe: mesma hierarquia em escala 2×
+  }
+
+  // Troca o tipo (TIPOS em regras.js): cor, ícone, nome e escudo. Os fantasmas são um
+  // pool fixo de objetos reconfigurado a cada sala (nada é criado nem removido da cena).
+  definirTipo(tipo, cor = TIPOS[tipo].cor, forma = TIPOS[tipo].forma) {
+    this.tipo = tipo;
+    this.forma = forma;
+    if (!this.chefe) this.name = 'Fantasma ' + TIPOS[tipo].nome;
+    this.cor.set(cor);
+    for (const m of this.tingidos.cor) m.color.copy(this.cor);
+    for (const m of this.tingidos.emissivo) m.emissive.copy(this.cor);
+    if (this.luz) this.luz.color.copy(this.cor);
+    this.icone.material.map = texturaIcone(forma);
+    this.aquecerEscudo(0);
+  }
+
+  // Escudo do Blindado: k (0..1) = quanto já esquentou sob a luz de frente (brilha, clareia
+  // e treme); k < 0 = caído. Só muda cor, intensidade e visibilidade (nunca o material).
+  aquecerEscudo(k, t = 0) {
+    if (!this.escudo) return;
+    this.escudoAtivo = k >= 0;
+    this.escudo.visible = this.corpoVisivel && this.tipo === 'blindado' && this.escudoAtivo;
+    const m = this.escudo.material, q = Math.max(0, k);
+    m.color.lerpColors(this.cor, BRANCO_QUENTE, q * 0.7);
+    m.emissive.copy(m.color);
+    m.emissiveIntensity = 1.5 + q * 2.5 * (1 + 0.35 * q * Math.sin(t * 40));
+  }
+
+  // v (0..1) multiplica a opacidade de todas as malhas (a casca é tratada em atualizar)
+  definirVisibilidade(v) {
+    this.visibilidade = v;
+    if (this.opacidades) for (const [m, base] of this.opacidades) m.opacity = base * v;
   }
 
   // Mostra/oculta as malhas (fantasma ainda dentro do quadro ou já capturado).
   // A PointLight continua na cena (ver comentário no construtor).
   mostrarCorpo(v) {
     this.corpoVisivel = v;
-    for (const c of this.children) if (c !== this.luz && c.type !== 'AxesHelper') c.visible = v;
+    for (const c of this.children) if (c !== this.luz && c.type !== 'AxesHelper') c.visible = v && (c !== this.escudo || (this.tipo === 'blindado' && this.escudoAtivo));
   }
 
   atualizar(dt, t) {
@@ -179,7 +271,7 @@ export class Fantasma extends THREE.Group {
     // corpo: pisca em branco quando atordoado e "estica" quando aspirado
     const casca = this.casca.material;
     casca.emissiveIntensity = 0.6 + a * (0.5 + 0.5 * Math.sin(k * 22));
-    casca.opacity = 0.55 + a * 0.2;
+    casca.opacity = (0.55 + a * 0.2) * this.visibilidade;
     const w = Math.sin(k * 30) * 0.09 * asp;
     this.casca.scale.set(1 - w, 1 + w * 1.4, 1 - w + asp * 0.12);
 

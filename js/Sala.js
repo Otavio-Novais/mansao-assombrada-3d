@@ -1,17 +1,16 @@
 // ============================================================================
-// Sala.js — Cenário: salão vitoriano fechado (20 m × 20 m × 6 m)
+// Sala.js — Cenário: salas vitorianas fechadas montadas a partir de uma
+// configuração (SALAO = o salão de 20 m × 20 m × 6 m; js/noites.js = as salas da Noite)
 //
 // Convenção de eixos (mão direita, padrão Three.js) — 1 unidade = 1 metro
 //   +X = Leste   -X = Oeste   +Y = cima   -Z = Norte   +Z = Sul
-//   Origem (0,0,0) = centro do piso (ponto de aparição do Fantasma Chefe).
+//   Origem (0,0,0) = centro do piso de cada sala (ponto de aparição do Fantasma Chefe).
 // ============================================================================
 import * as THREE from 'three';
+import { REGRAS as R } from './regras.js';
 import * as T from './texturas.js';
 
-export const LARGURA = 20;      // eixo X
-export const PROFUNDIDADE = 20; // eixo Z
-export const ALTURA = 6;        // eixo Y
-const MEIA_L = LARGURA / 2, MEIA_P = PROFUNDIDADE / 2;
+export const ALTURA = 6;        // m, pé-direito de todas as salas (eixo Y)
 
 function malha(geo, mat, p = [0, 0, 0], r = [0, 0, 0], s = [1, 1, 1], sombra = true) {
   const m = new THREE.Mesh(geo, mat);
@@ -30,13 +29,145 @@ const vela    = new THREE.MeshStandardMaterial({ color: 0xeee3c8, roughness: 0.8
 const chamaMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
 const cristal = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0, metalness: 0.1, clearcoat: 1 });
 
-export function criarSala() {
+// ============================================================================ LUZES
+// Pool fixo de luzes, criado uma vez: ambiente, lustre e ARANDELAS_POOL arandelas.
+// Cada sala só reparenta essas luzes para as suas luminárias (ativar()); as que
+// sobram ficam no grupo do pool com a intensidade levada a zero. Assim o número
+// de luzes da cena nunca muda (mudar faria o WebGL recompilar todos os shaders).
+//
+// Uma luz de vela (arandela ou lustre): `usada` diz se a sala atual tem luminária
+// para ela, `ligada` é controlada pelo jogo (Chefe, interruptor, vela apagada) e
+// `noOrcamento` pelo limite de arandelas acesas mais próximas do zelador.
+function entradaVela(luz, fase) {
+  return { luz, base: luz.intensity, fase, usada: true, ligada: true, noOrcamento: true, nivel: 1 };
+}
+const POS_LUZ_ARANDELA = [0, 0.38, 0.3];   // m, no grupo da arandela (acima da chama)
+const POS_LUZ_LUSTRE = [0, -1.4, 0];       // m, no grupo do lustre (no anel das velas)
+
+export function criarLuzes() {
+  const grupo = new THREE.Group();
+  grupo.name = 'Luzes (pool fixo)';
+  // Ambiente: azulada/violeta escura, só para revelar silhuetas
+  const ambiente = new THREE.AmbientLight(0x4a3c8c, 0.55);
+  grupo.add(ambiente);
+  // Lustre: luz pontual principal (com sombras)
+  const luzLustre = new THREE.PointLight(0xffa04a, 38, 22, 1.6);
+  luzLustre.castShadow = true;
+  luzLustre.shadow.mapSize.set(1024, 1024);
+  luzLustre.shadow.camera.near = 0.3; luzLustre.shadow.camera.far = 22;
+  luzLustre.shadow.bias = -0.002;
+  const lustre = entradaVela(luzLustre, 0);
+  const velas = Array.from({ length: R.ARANDELAS_POOL }, () => entradaVela(new THREE.PointLight(0xff9a3c, 3.2, 9, 2), Math.random() * 100));
+  for (const l of [lustre, ...velas]) grupo.add(l.luz);
+  const _pos = new THREE.Vector3();
+
+  return {
+    grupo, ambiente, lustre, velas,
+    // reparenta as luzes para as luminárias de uma sala (chamado por sala.ativar())
+    instalar(arandelas, grupoLustre) {
+      velas.forEach((l, i) => {
+        const a = arandelas[i];
+        l.usada = !!a;
+        (a ?? grupo).add(l.luz);
+        l.luz.position.set(...(a ? POS_LUZ_ARANDELA : [0, 0, 0]));
+        l.nivel = l.usada ? 1 : 0;
+      });
+      lustre.usada = !!grupoLustre;
+      (grupoLustre ?? grupo).add(lustre.luz);
+      lustre.luz.position.set(...(grupoLustre ? POS_LUZ_LUSTRE : [0, 0, 0]));
+      lustre.nivel = lustre.usada ? 1 : 0;
+    },
+    // oscilação procedural das chamas (flicker). `nivel` segue suavemente o alvo:
+    // apagar uma luz é zerar a intensidade, nunca removê-la da cena.
+    atualizar(dt, t) {
+      for (const l of [lustre, ...velas]) {
+        const alvo = l.usada && l.ligada && l.noOrcamento ? 1 : 0;
+        l.nivel = THREE.MathUtils.damp(l.nivel, alvo, R.SUAVIZAR_LUZ, dt);
+        const f = Math.sin(t * 9 + l.fase) * 0.08 + Math.sin(t * 23 + l.fase * 2) * 0.05 + (Math.random() - 0.5) * 0.08;
+        l.luz.intensity = l.base * (1 + f) * l.nivel;
+      }
+    },
+    // Orçamento de luzes: só as n arandelas (da sala atual) mais próximas de p ficam acesas
+    acenderProximas(p, n) {
+      velas.filter((l) => l.usada)
+        .map((l) => ({ l, d: l.luz.getWorldPosition(_pos).distanceToSquared(p) }))
+        .sort((a, b) => a.d - b.d)
+        .forEach(({ l }, i) => (l.noOrcamento = i < n));
+    },
+  };
+}
+
+// ============================================================================ SALAS
+// Pinturas disponíveis para os quadros (índice `pintura` da configuração)
+const PINTURAS = [
+  { titulo: 'I. O Conde Sombrio', criar: () => T.quadroConde() },
+  { titulo: 'II. Floresta da Lua Cheia', criar: () => T.quadroFloresta() },
+  { titulo: 'III. Memento Mori', criar: () => T.quadroMementoMori() },
+  { titulo: 'IV. Castelo da Tempestade', criar: () => T.quadroCastelo() },
+];
+
+// Peças de mobília: como criar e o colisor (no plano XZ) de cada uma
+const circulo = (r) => (o) => ({ tipo: 'circulo', x: o.position.x, z: o.position.z, r: r * o.scale.x });
+const MOVEIS = {
+  coluna:   { nome: 'Coluna',                 criar: () => criarColuna(),                   colisor: circulo(0.55) },
+  relogio:  { nome: 'Relógio de pêndulo',     criar: (anim) => criarRelogio(anim),          colisor: circulo(0.65) },
+  sofa:     { nome: 'Sofá Chesterfield',      criar: () => criarSofa(),                     colisor: (o) => caixaRotacionada(o, 2.4, 1.0) },
+  poltrona: { nome: 'Poltrona',               criar: () => criarPoltrona(),                 colisor: circulo(0.6) },
+  mesaCha:  { nome: 'Mesa de chá',            criar: () => criarMesaRedonda(0.55, 0.7),     colisor: circulo(0.6) },
+  aparador: { nome: 'Aparador c/ candelabro', criar: () => criarMesaRedonda(0.5, 0.95, true), colisor: circulo(0.55) },
+  estante:  { nome: 'Estante de livros',      criar: () => criarEstante(),                  colisor: (o) => caixaRotacionada(o, 2.2, 0.5) },
+  coberto:  { nome: 'Móvel coberto',          criar: () => criarMovelCoberto(),             colisor: circulo(0.75), aspiravel: 'Lençol' },
+};
+const COR_LENCOL = new THREE.Color(0xb8b3a8), COR_CORTINA = new THREE.Color(0x8a1a2c);
+
+// Paredes: N, L, S, O. O +Z local de cada parede aponta para dentro da sala e o
+// +X local corre ao longo dela (é o `x` dos quadros, arandelas e portas).
+const PAREDES = {
+  N: { nome: 'Norte', rotY: 0 },
+  L: { nome: 'Leste', rotY: -Math.PI / 2 },
+  S: { nome: 'Sul',   rotY: Math.PI },
+  O: { nome: 'Oeste', rotY: Math.PI / 2 },
+};
+
+// O salão da Entrega 02 (Desafio rápido, Sandbox e tutorial). Medidas em metros.
+export const SALAO = {
+  nome: 'Salão', largura: 20, profundidade: 20, lustre: true, tapete: true, teias: true, chefe: true,
+  inicio: { x: 0, z: 3, yaw: Math.PI },          // zelador no centro, olhando para o Norte
+  fantasmas: ['cacador', 'timido', 'sombra', 'blindado'],   // um por quadro, na ordem dos quadros
+  quadros: [{ parede: 'N', x: 0, pintura: 0 }, { parede: 'L', x: 0, pintura: 1 }, { parede: 'S', x: 0, pintura: 2 }, { parede: 'O', x: 0, pintura: 3 }],
+  arandelas: ['N', 'L', 'S', 'O'].flatMap((parede) => [-2.1, 2.1].map((x) => ({ parede, x }))),
+  portas: { entrada: { parede: 'S', x: 5.5 } },   // porta dupla (x local 5,5 ⇒ x mundial −5,5)
+  interruptores: [{ parede: 'S', x: 3.2 }],        // ao lado da porta: religa as velas apagadas pelos fantasmas
+  mobilia: [
+    ...[[-6, -6], [6, -6], [-6, 6], [6, 6]].map(([x, z]) => ({ tipo: 'coluna', x, z })),
+    { tipo: 'relogio', x: 8.9, z: -8.9, rot: -Math.PI / 4 },   // canto Nordeste, olhando o centro
+    { tipo: 'sofa', x: -9.15, z: -5.4, rot: Math.PI / 2 },     // encostado na parede Oeste
+    { tipo: 'mesaCha', x: -3.6, z: -8.2 },
+    { tipo: 'poltrona', x: -4.9, z: -8.6, rot: 0.6 },
+    { tipo: 'poltrona', x: -2.3, z: -8.6, rot: -0.6 },
+    { tipo: 'estante', x: 9.72, z: 6.6, rot: -Math.PI / 2 },   // parede Leste, lado Sul
+    { tipo: 'aparador', x: -8.4, z: 8.4 },
+    { tipo: 'coberto', x: 7.6, z: -3.2, rot: 0.3 },
+    { tipo: 'coberto', x: 3.4, z: 8.7, rot: -0.1, escala: 1.25 },
+  ],
+};
+
+// Materiais criados uma vez e usados por todas as salas: dispose() não os descarta
+// lençol: linho com relevo; vertexColors escurece a barra (poeira perto do chão)
+const linho = T.materialTexturizado(T.porMetro(T.texturaLencol(), 0.8),
+  { roughness: 1, relevo: 0.3, side: THREE.DoubleSide, vertexColors: true });
+const COMPARTILHADOS = new Set([madeiraEscura, madeiraMedia, latao, marmore, veludo, vela, chamaMat, cristal, linho]);
+
+// Monta uma sala a partir da configuração (ver SALAO e js/noites.js). As luzes vêm
+// do pool `luzes` e só passam para esta sala em ativar().
+export function criarSala(cfg, luzes) {
+  const LARG = cfg.largura, PROF = cfg.profundidade, MEIA_L = LARG / 2, MEIA_P = PROF / 2;
   const sala = new THREE.Group();
-  sala.name = 'Salao';
+  sala.name = cfg.nome;
   const colisores = [];     // { tipo:'circulo', x, z, r } | { tipo:'caixa', minX, maxX, minZ, maxZ }
   const animaveis = [];     // funções (dt, t) chamadas a cada quadro
   const registro = [];      // objetos listados no painel de inspeção de transformações
-  const luzesVela = [];     // luzes com oscilação (flicker)
+  const arandelas = [];     // grupos das arandelas (recebem as luzes do pool)
 
   const tex = {
     piso: T.texturaPiso(), papel: T.texturaPapelParede(), lambril: T.texturaLambril(),
@@ -44,163 +175,204 @@ export function criarSala() {
   };
 
   // =============================================================== PISO/TETO
-  const piso = malha(new THREE.PlaneGeometry(LARGURA, PROFUNDIDADE),
-    T.materialTexturizado(T.comRepeticao(tex.piso, 6, 6), { roughness: 0.78, relevo: 2 }),
+  const piso = malha(new THREE.PlaneGeometry(LARG, PROF),
+    T.materialTexturizado(T.comRepeticao(tex.piso, LARG * 0.3, PROF * 0.3), { roughness: 0.78, relevo: 2 }),
     [0, 0, 0], [-Math.PI / 2, 0, 0], [1, 1, 1], false);
   piso.name = 'Piso';
   sala.add(piso);
 
-  const teto = malha(new THREE.PlaneGeometry(LARGURA, PROFUNDIDADE),
-    T.materialTexturizado(T.comRepeticao(tex.teto, 5, 5), { roughness: 0.9, relevo: 1 }),
+  const teto = malha(new THREE.PlaneGeometry(LARG, PROF),
+    T.materialTexturizado(T.comRepeticao(tex.teto, LARG * 0.25, PROF * 0.25), { roughness: 0.9, relevo: 1 }),
     [0, ALTURA, 0], [Math.PI / 2, 0, 0], [1, 1, 1], false);
   teto.name = 'Teto';
   sala.add(teto);
 
-  // tapete central com rosa dos ventos (marca o ponto de aparição do Chefe)
-  const tapete = malha(new THREE.CircleGeometry(3.2, 64),
-    new THREE.MeshStandardMaterial({ map: T.texturaTapete(), roughness: 1, transparent: true }),
-    [0, 0.012, 0], [-Math.PI / 2, 0, 0], [1, 1, 1], false);
-  tapete.name = 'Tapete (rosa dos ventos)';
-  sala.add(tapete);
+  if (cfg.tapete) {   // tapete central com rosa dos ventos (marca o ponto de aparição do Chefe)
+    const tapete = malha(new THREE.CircleGeometry(3.2, 64),
+      new THREE.MeshStandardMaterial({ map: T.texturaTapete(), roughness: 1, transparent: true }),
+      [0, 0.012, 0], [-Math.PI / 2, 0, 0], [1, 1, 1], false);
+    tapete.name = 'Tapete (rosa dos ventos)';
+    sala.add(tapete);
+  }
 
   // =============================================================== PAREDES
-  // Cada parede é montada num grupo local (plano XY, voltada para +Z) e depois
-  // posicionada/rotacionada para ficar de frente para o centro da sala.
-  const quadros = [
-    { nome: 'Norte', pos: [0, 0, -MEIA_P], rotY: 0,            titulo: 'I. O Conde Sombrio',        pintura: T.quadroConde },
-    { nome: 'Leste', pos: [MEIA_L, 0, 0],  rotY: -Math.PI / 2, titulo: 'II. Floresta da Lua Cheia', pintura: T.quadroFloresta },
-    { nome: 'Sul',   pos: [0, 0, MEIA_P],  rotY: Math.PI,      titulo: 'III. Memento Mori',         pintura: T.quadroMementoMori },
-    { nome: 'Oeste', pos: [-MEIA_L, 0, 0], rotY: Math.PI / 2,  titulo: 'IV. Castelo da Tempestade', pintura: T.quadroCastelo },
-  ];
   const paredes = {};
-  for (const q of quadros) {
-    const comp = q.nome === 'Norte' || q.nome === 'Sul' ? LARGURA : PROFUNDIDADE;
-    const parede = criarParede(comp, tex);
-    parede.name = 'Parede ' + q.nome;
-    parede.position.set(...q.pos);
-    parede.rotation.y = q.rotY;
-    parede.add(criarQuadro(q.titulo, q.pintura(), tex.moldura));
-    for (const x of [-2.1, 2.1]) {
-      const { grupo, luz } = criarArandela();
-      grupo.position.set(x, 3.3, 0);
-      parede.add(grupo);
-      luzesVela.push({ luz, base: luz.intensity, fase: Math.random() * 100 });
-    }
+  for (const [k, p] of Object.entries(PAREDES)) {
+    const ns = k === 'N' || k === 'S';
+    const parede = criarParede(ns ? LARG : PROF, tex);
+    parede.name = 'Parede ' + p.nome;
+    parede.position.set(k === 'L' ? MEIA_L : k === 'O' ? -MEIA_L : 0, 0, k === 'N' ? -MEIA_P : k === 'S' ? MEIA_P : 0);
+    parede.rotation.y = p.rotY;
     sala.add(parede);
-    paredes[q.nome] = parede;
+    paredes[k] = parede;
     registro.push({ obj: parede, nome: parede.name });
   }
-
-  // porta dupla na parede Sul (x local = 5,5 ⇒ x mundial = -5,5 por causa da rotação de 180°)
-  const porta = criarPorta();
-  porta.position.set(5.5, 0, 0);
-  paredes['Sul'].add(porta);
-  registro.push({ obj: porta, nome: 'Porta dupla (Sul)' });
-
-  // =============================================================== COLUNAS
-  for (const [x, z] of [[-6, -6], [6, -6], [-6, 6], [6, 6]]) {
-    const c = criarColuna();
-    c.position.set(x, 0, z);
-    sala.add(c);
-    colisores.push({ tipo: 'circulo', x, z, r: 0.55 });
-    registro.push({ obj: c, nome: `Coluna (${x}, ${z})` });
+  const quadros = cfg.quadros.map((q) => {
+    const pintura = PINTURAS[q.pintura];
+    const quadro = criarQuadro(pintura.titulo, pintura.criar(), tex.moldura);
+    quadro.position.x = q.x;
+    paredes[q.parede].add(quadro);
+    return quadro;
+  });
+  for (const a of cfg.arandelas) {
+    const g = criarArandela();
+    g.position.set(a.x, 3.3, 0);
+    paredes[a.parede].add(g);
+    arandelas.push(g);
   }
+  const portas = {};
+  for (const [papel, d] of Object.entries(cfg.portas ?? {})) {
+    const porta = criarPorta();
+    porta.position.set(d.x, 0, 0);
+    paredes[d.parede].add(porta);
+    portas[papel] = { obj: porta, parede: paredes[d.parede] };
+    registro.push({ obj: porta, nome: `Porta (${papel}, ${PAREDES[d.parede].nome})` });
+  }
+
+  // lençóis e cortinas que o aspirador arranca: { nome, obj (some), position (centro no mundo), cor, ... }
+  const aspiraveis = [];
+  // cortinas: janela com duas folhas de veludo na frente (as folhas são aspiráveis)
+  const cortinas = (cfg.cortinas ?? []).map((d) => {
+    const c = criarCortina();
+    c.position.set(d.x, 0, 0);
+    paredes[d.parede].add(c);
+    registro.push({ obj: c, nome: `Cortina (${PAREDES[d.parede].nome})` });
+    return c;
+  });
+  // interruptores: encostar religa o lustre e as arandelas da sala
+  const interruptores = (cfg.interruptores ?? []).map((d) => {
+    const i = criarInterruptor();
+    i.position.set(d.x, 0, 0);
+    paredes[d.parede].add(i);
+    registro.push({ obj: i, nome: `Interruptor (${PAREDES[d.parede].nome})` });
+    return { obj: i, parede: paredes[d.parede] };
+  });
+
+  // tomadas (Noite): recarregam a bateria da lanterna com o zelador parado em frente
+  const tomadas = (cfg.tomadas ?? []).map((d) => {
+    const tomada = criarTomada();
+    tomada.position.set(d.x, 0, 0);
+    paredes[d.parede].add(tomada);
+    registro.push({ obj: tomada, nome: `Tomada (${PAREDES[d.parede].nome})` });
+    return { obj: tomada, parede: paredes[d.parede], indicador: tomada.userData.indicador };
+  });
 
   // =============================================================== MOBÍLIA
-  // Relógio de pêndulo no canto Nordeste, girado para olhar o centro (-45°)
-  const relogio = criarRelogio(animaveis);
-  relogio.position.set(8.9, 0, -8.9);
-  relogio.rotation.y = Math.atan2(-relogio.position.x, -relogio.position.z); // aponta +Z local para (0,0,0)
-  sala.add(relogio);
-  colisores.push({ tipo: 'circulo', x: 8.9, z: -8.9, r: 0.65 });
-  registro.push({ obj: relogio, nome: 'Relógio de pêndulo' });
-
-  // Sofá encostado na parede Oeste (frente para Leste: +90°)
-  const sofa = criarSofa();
-  sofa.position.set(-9.15, 0, -5.4);
-  sofa.rotation.y = Math.PI / 2;
-  sala.add(sofa);
-  colisores.push(caixaRotacionada(sofa, 2.4, 1.0));
-  registro.push({ obj: sofa, nome: 'Sofá Chesterfield' });
-
-  // Duas poltronas + mesa de chá no lado Norte-Oeste
-  const mesaCha = criarMesaRedonda(0.55, 0.7);
-  mesaCha.position.set(-3.6, 0, -8.2);
-  sala.add(mesaCha);
-  colisores.push({ tipo: 'circulo', x: -3.6, z: -8.2, r: 0.6 });
-  for (const [x, ang] of [[-4.9, 0.6], [-2.3, -0.6]]) {
-    const p = criarPoltrona();
-    p.position.set(x, 0, -8.6);
-    p.rotation.y = ang;
-    sala.add(p);
-    colisores.push({ tipo: 'circulo', x, z: -8.6, r: 0.6 });
-    registro.push({ obj: p, nome: 'Poltrona' });
+  for (const m of cfg.mobilia) {
+    const tipo = MOVEIS[m.tipo];
+    const obj = tipo.criar(animaveis);
+    obj.position.set(m.x, 0, m.z);
+    obj.rotation.y = m.rot ?? 0;
+    obj.scale.setScalar(m.escala ?? 1);
+    sala.add(obj);
+    colisores.push(tipo.colisor(obj));
+    registro.push({ obj, nome: `${tipo.nome} (${m.x}, ${m.z})` });
+    if (tipo.aspiravel) aspiraveis.push({ nome: tipo.aspiravel, obj: obj.userData.lencol, revela: obj.userData.poltrona, cor: COR_LENCOL,
+      position: new THREE.Vector3(m.x, 0.6 * (m.escala ?? 1), m.z) });
   }
 
-  // Estante de livros na parede Leste, lado Sul (frente para Oeste: -90°)
-  const estante = criarEstante();
-  estante.position.set(9.72, 0, 6.6);
-  estante.rotation.y = -Math.PI / 2;
-  sala.add(estante);
-  colisores.push(caixaRotacionada(estante, 2.2, 0.5));
-  registro.push({ obj: estante, nome: 'Estante de livros' });
-
-  // Aparador com candelabro no canto Sudoeste
-  const aparador = criarMesaRedonda(0.5, 0.95, true);
-  aparador.position.set(-8.4, 0, 8.4);
-  sala.add(aparador);
-  colisores.push({ tipo: 'circulo', x: -8.4, z: 8.4, r: 0.55 });
-  registro.push({ obj: aparador, nome: 'Aparador c/ candelabro' });
-
-  // Móveis cobertos por lençóis (clima de mansão abandonada)
-  for (const [x, z, s, r] of [[7.6, -3.2, 1.0, 0.3], [3.4, 8.7, 1.25, -0.1]]) {
-    const m = criarMovelCoberto();
-    m.position.set(x, 0, z); m.rotation.y = r; m.scale.setScalar(s);
-    sala.add(m);
-    colisores.push({ tipo: 'circulo', x, z, r: 0.75 * s });
-    registro.push({ obj: m, nome: 'Móvel coberto' });
-  }
-
-  // Teias de aranha nos 4 cantos superiores
-  const teiaTex = T.texturaTeia();
-  for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
-    const teia = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8),
-      new THREE.MeshBasicMaterial({ map: teiaTex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
-    teia.position.set(x * (MEIA_L - 0.64), ALTURA - 0.9, z * (MEIA_P - 0.64));
-    teia.lookAt(0, ALTURA - 0.9, 0);
-    sala.add(teia);
+  if (cfg.teias) {   // teias de aranha nos 4 cantos superiores
+    const teiaTex = T.texturaTeia();
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      const teia = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.8),
+        new THREE.MeshBasicMaterial({ map: teiaTex, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }));
+      teia.position.set(x * (MEIA_L - 0.64), ALTURA - 0.9, z * (MEIA_P - 0.64));
+      teia.lookAt(0, ALTURA - 0.9, 0);
+      sala.add(teia);
+    }
   }
 
   // =============================================================== LUSTRE
-  const lustre = criarLustre(luzesVela);
-  lustre.position.set(0, ALTURA, 0);
-  sala.add(lustre);
-  registro.push({ obj: lustre, nome: 'Lustre (luz pontual)' });
+  let lustre = null;
+  if (cfg.lustre) {
+    lustre = criarLustre();
+    lustre.position.set(0, ALTURA, 0);
+    sala.add(lustre);
+    registro.push({ obj: lustre, nome: 'Lustre (luz pontual)' });
+  }
 
-  // =============================================================== LUZES
-  // 1) Ambiente: azulada/violeta escura, só para revelar silhuetas
-  const ambiente = new THREE.AmbientLight(0x4a3c8c, 0.55);
-  sala.add(ambiente);
-
-  // oscilação procedural das chamas (flicker)
-  animaveis.push((dt, t) => {
-    for (const l of luzesVela) {
-      const f = Math.sin(t * 9 + l.fase) * 0.08 + Math.sin(t * 23 + l.fase * 2) * 0.05 + (Math.random() - 0.5) * 0.08;
-      l.luz.intensity = l.base * (1 + f);
-    }
+  // portas no mundo: ponto no chão junto à parede e a normal para dentro da sala
+  sala.updateMatrixWorld(true);
+  const _q = new THREE.Quaternion();
+  const pontoPorta = (p) => p && {
+    obj: p.obj,
+    pos: p.obj.getWorldPosition(new THREE.Vector3()).setY(0),
+    normal: new THREE.Vector3(0, 0, 1).applyQuaternion(p.parede.getWorldQuaternion(_q)),
+  };
+  const entrada = pontoPorta(portas.entrada), saida = pontoPorta(portas.saida);
+  for (const t of tomadas) Object.assign(t, pontoPorta(t));   // pos no chão junto à parede e normal
+  for (const i of interruptores) Object.assign(i, pontoPorta(i));
+  for (const c of cortinas) aspiraveis.push({ nome: 'Cortina', obj: c.userData.folhas, cor: COR_CORTINA,
+    position: c.userData.folhas.getWorldPosition(new THREE.Vector3()) });
+  for (const a of aspiraveis) Object.assign(a, { escalaBase: 1, progresso: 0, removido: false });
+  let abertura = 0;   // 0 = saída trancada · 1 = folhas abertas
+  if (saida) animaveis.push((dt) => {
+    if (!s.saidaAberta || abertura >= 1) return;
+    abertura = Math.min(1, abertura + dt / R.ABRIR_PORTA);
+    saida.obj.userData.abrir(abertura);
   });
 
-  return {
-    grupo: sala, colisores, registro,
-    // luzes expostas para liga/desliga individual (Entrega 02)
-    luzes: {
-      ambiente,
-      lustre: lustre.userData.luz,
-      arandelas: luzesVela.map((l) => l.luz).filter((l) => l !== lustre.userData.luz),
-    },
+  const s = {
+    config: cfg, grupo: sala, colisores, registro, quadros, entrada, saida, tomadas, interruptores, aspiraveis,
+    saidaAberta: false,
     limites: { minX: -MEIA_L, maxX: MEIA_L, minZ: -MEIA_P, maxZ: MEIA_P },
+    // as luzes do pool passam para as luminárias desta sala
+    ativar() { luzes.instalar(arandelas, lustre); },
+    abrirSaida() { s.saidaAberta = true; },
+    // k (0..1) do arrancar: o pano treme cada vez mais
+    sacudir(a, k) {
+      const w = k * 0.09 * Math.sin(performance.now() * 0.06);
+      a.obj.scale.set(1 + w, 1 - Math.abs(w), 1 + w);
+    },
+    arrancar(a) { a.removido = true; a.obj.visible = false; if (a.revela) a.revela.visible = true; },
+    // devolve lençóis e cortinas (o salão é reaproveitado a cada partida)
+    restaurar() {
+      for (const a of aspiraveis) {
+        Object.assign(a, { progresso: 0, removido: false });
+        a.obj.visible = true; a.obj.scale.set(1, 1, 1);
+        if (a.revela) a.revela.visible = false;
+      }
+    },
+    // empurra o ponto p (zelador de raio `raio`) para fora das paredes e da mobília
+    colidir(p, raio) {
+      const L = s.limites, m = raio + 0.08;
+      p.x = THREE.MathUtils.clamp(p.x, L.minX + m, L.maxX - m);
+      p.z = THREE.MathUtils.clamp(p.z, L.minZ + m, L.maxZ - m);
+      for (const c of colisores) {
+        if (c.tipo === 'circulo') {
+          const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), min = c.r + raio;
+          if (d < min) {
+            const [ux, uz] = d > 1e-6 ? [dx / d, dz / d] : [1, 0];   // bem no centro: sai por +X
+            p.x = c.x + ux * min; p.z = c.z + uz * min;
+          }
+        } else {
+          const qx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX), qz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
+          const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
+          if (d < raio && d > 1e-6) { p.x = qx + (dx / d) * raio; p.z = qz + (dz / d) * raio; }
+          else if (d <= 1e-6) {
+            // dentro da caixa (uma gema que nasceu sobre o móvel): sai pela face mais próxima
+            const saidas = [[c.minX - raio - p.x, 0], [c.maxX + raio - p.x, 0], [0, c.minZ - raio - p.z], [0, c.maxZ + raio - p.z]];
+            const [sx, sz] = saidas.reduce((m, v) => (Math.abs(v[0] + v[1]) < Math.abs(m[0] + m[1]) ? v : m));
+            p.x += sx; p.z += sz;
+          }
+        }
+      }
+    },
     atualizar(dt, t) { for (const f of animaveis) f(dt, t); },
+    // Descarta geometrias, materiais e texturas desta sala (os materiais
+    // compartilhados ficam). Chamar depois que outra sala recebeu as luzes.
+    dispose() {
+      sala.traverse((o) => {
+        o.geometry?.dispose();
+        for (const m of [].concat(o.material ?? [])) {
+          if (COMPARTILHADOS.has(m)) continue;
+          for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
+          m.dispose();
+        }
+      });
+    },
   };
+  return s;
 }
 
 // ---------------------------------------------------------------------------
@@ -277,31 +449,93 @@ function criarArandela() {
   const chama = malha(new THREE.SphereGeometry(0.025, 10, 8), chamaMat, [0, 0.365, 0.24], [0, 0, 0], [0.6, 1.4, 0.6], false);
   g.add(chama);
   g.add(malha(new THREE.CylinderGeometry(0.05, 0.06, 0.2, 14, 1, true), cristal, [0, 0.34, 0.24], [0, 0, 0], [1, 1, 1], false));
-  const luz = new THREE.PointLight(0xff9a3c, 3.2, 9, 2);
-  luz.position.set(0, 0.38, 0.3);
-  g.add(luz);
-  return { grupo: g, luz };
+  return g;   // a luz vem do pool (criarLuzes) quando a sala é ativada
 }
 
 // =================================================================== PORTA
 function criarPorta() {
   const g = new THREE.Group(); g.name = 'Porta dupla';
   const L = 0.8, H = 2.6;
+  // vão atrás das folhas: escuro com a porta fechada, aceso quando ela se abre
+  const vaoMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+  g.add(malha(new THREE.PlaneGeometry(2 * L, H), vaoMat, [0, H / 2, 0.04], [0, 0, 0], [1, 1, 1], false));
+  const dobradicas = [];
   for (const s of [-1, 1]) {
+    const dobradica = new THREE.Group();          // gira na borda externa da folha
+    dobradica.position.set(s * L, 0, 0.06);
     const folha = new THREE.Group();
-    folha.position.set(s * L / 2, H / 2, 0.06);
+    folha.position.set(-s * L / 2, H / 2, 0);
+    dobradica.add(folha);
+    dobradica.userData.lado = s;
+    dobradicas.push(dobradica);
     folha.add(malha(new THREE.BoxGeometry(L - 0.02, H, 0.07), madeiraMedia));
     for (const [y, h] of [[0.55, 1.0], [-0.6, 0.9]]) // almofadas da porta
       folha.add(malha(new THREE.BoxGeometry(L - 0.24, h, 0.03), madeiraEscura, [0, y, 0.045]));
     folha.add(malha(new THREE.SphereGeometry(0.045, 12, 10), latao, [-s * (L / 2 - 0.1), -0.1, 0.09]));
-    g.add(folha);
+    g.add(dobradica);
   }
+  // k: 0 fechada · 1 aberta (folhas giradas para dentro da sala e vão iluminado)
+  g.userData.abrir = (k) => {
+    for (const d of dobradicas) d.rotation.y = d.userData.lado * k * 1.6;
+    vaoMat.color.setRGB(1.0 * k, 0.78 * k, 0.45 * k);
+  };
   // batentes e frontão
   g.add(malha(new THREE.BoxGeometry(0.16, H + 0.1, 0.16), madeiraEscura, [-L - 0.08, (H + 0.1) / 2, 0.08]));
   g.add(malha(new THREE.BoxGeometry(0.16, H + 0.1, 0.16), madeiraEscura, [L + 0.08, (H + 0.1) / 2, 0.08]));
   g.add(malha(new THREE.BoxGeometry(2 * L + 0.6, 0.22, 0.22), madeiraEscura, [0, H + 0.16, 0.1]));
   g.add(malha(new THREE.CylinderGeometry(0.95, 0.95, 0.18, 32, 1, false, Math.PI / 2, Math.PI), madeiraMedia,
     [0, H + 0.27, 0.08], [Math.PI / 2, 0, 0], [1, 1, 0.45])); // arco semicircular sobre a porta
+  return g;
+}
+
+// =================================================================== CORTINA
+// Janela ao luar com duas folhas de veludo na frente (userData.folhas = o que se arranca)
+function criarCortina() {
+  const g = new THREE.Group(); g.name = 'Cortina';
+  const W = 1.5, H = 2.2, Y = 2.5;
+  g.add(malha(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x1b2a4a }), [0, Y, 0.06], [0, 0, 0], [1, 1, 1], false));
+  for (const [w, h, x, y] of [[W + 0.2, 0.12, 0, Y + H / 2], [W + 0.2, 0.12, 0, Y - H / 2], [0.12, H, -W / 2, Y], [0.12, H, W / 2, Y], [0.06, H, 0, Y], [W, 0.06, 0, Y + 0.25]])
+    g.add(malha(new THREE.BoxGeometry(w, h, 0.08), madeiraEscura, [x, y, 0.08]));
+  g.add(malha(new THREE.CylinderGeometry(0.025, 0.025, W + 0.7, 10), latao, [0, Y + H / 2 + 0.25, 0.22], [0, 0, Math.PI / 2]));
+  const folhas = new THREE.Group();
+  folhas.position.set(0, Y - 0.1, 0.2);
+  for (const s of [-1, 1]) {
+    const geo = new THREE.PlaneGeometry(W / 2 + 0.2, H + 0.6, 14, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 18) * 0.04);   // pregas
+    geo.computeVertexNormals();
+    folhas.add(malha(geo, veludo, [s * (W / 4 + 0.05), 0, 0]));
+  }
+  g.add(folhas);
+  g.userData.folhas = folhas;
+  return g;
+}
+
+// =================================================================== INTERRUPTOR
+// Espelho com alavanca; userData.acionar() vira a alavanca para cima
+function criarInterruptor() {
+  const g = new THREE.Group(); g.name = 'Interruptor';
+  g.add(malha(new THREE.BoxGeometry(0.14, 0.22, 0.03), latao, [0, 1.35, 0.05], [0, 0, 0], [1, 1, 1], false));
+  const alavanca = new THREE.Group();
+  alavanca.position.set(0, 1.35, 0.07);
+  alavanca.add(malha(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), madeiraEscura, [0, 0.05, 0], [0, 0, 0], [1, 1, 1], false));
+  alavanca.rotation.x = 0.6;   // para baixo (fora do eixo da parede)
+  g.add(alavanca);
+  g.userData.acionar = () => { alavanca.rotation.x = -0.6; setTimeout(() => (alavanca.rotation.x = 0.6), 600); };
+  return g;
+}
+
+// =================================================================== TOMADA
+// Espelho de latão com dois furos e um indicador (vermelho apagado; verde ao recarregar)
+function criarTomada() {
+  const g = new THREE.Group(); g.name = 'Tomada';
+  g.add(malha(new THREE.BoxGeometry(0.16, 0.24, 0.03), latao, [0, 0.5, 0.05], [0, 0, 0], [1, 1, 1], false));
+  for (const x of [-0.035, 0.035])
+    g.add(malha(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), new THREE.MeshBasicMaterial({ color: 0x050505 }),
+      [x, 0.48, 0.066], [Math.PI / 2, 0, 0], [1, 1, 1], false));
+  const indicador = new THREE.MeshBasicMaterial({ color: 0x5a1010 });
+  g.add(malha(new THREE.SphereGeometry(0.018, 10, 8), indicador, [0, 0.58, 0.07], [0, 0, 0], [1, 1, 1], false));
+  g.userData.indicador = indicador;
   return g;
 }
 
@@ -436,25 +670,70 @@ function criarEstante() {
 // =================================================================== MÓVEL COBERTO
 function criarMovelCoberto() {
   const g = new THREE.Group(); g.name = 'Móvel coberto';
-  const geo = new THREE.SphereGeometry(0.75, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  // deforma o lençol para parecer tecido caído sobre uma poltrona
-  const pos = geo.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const ang = Math.atan2(v.z, v.x);
-    v.x *= 1.0 + 0.06 * Math.sin(ang * 7);
-    v.z *= 0.85 + 0.06 * Math.sin(ang * 5);
-    v.y = v.y * 1.35 + (v.z < 0 ? 0.25 * (-v.z) : 0); // encosto mais alto atrás
-    pos.setXYZ(i, v.x, v.y, v.z);
-  }
-  geo.computeVertexNormals();
-  const lencol = malha(geo, new THREE.MeshStandardMaterial({ color: 0xb8b3a8, roughness: 1, side: THREE.DoubleSide }), [0, -0.2, 0]);
+  const lencol = malha(geometriaLencol(), linho);
   g.add(lencol);
+  // a poltrona que o lençol esconde: invisível até o aspirador arrancar o pano
+  // (assim nada atravessa o tecido)
+  const poltrona = criarPoltrona();
+  poltrona.scale.setScalar(0.85);
+  poltrona.visible = false;
+  g.add(poltrona);
+  Object.assign(g.userData, { lencol, poltrona });
   return g;
 }
 
+// Pano drapeado sobre a silhueta de uma poltrona. Uma grade no plano XZ é dobrada:
+// dentro do "apoio" (retângulo arredondado do tamanho da poltrona) o pano segue a
+// altura do assento, dos braços e do encosto; fora dele, cada vértice volta para a
+// borda mais próxima e desce na vertical até o chão — a distância fora do apoio
+// vira descida —, abrindo-se um pouco na barra, com dobras que crescem para baixo.
+function geometriaLencol() {
+  const AX = 0.42, AZ = 0.40, RC = 0.16, QUEDA = 0.55;   // meias-larguras, raio do canto, faixa que vira descida (m)
+  const ss = THREE.MathUtils.smoothstep;
+  // distância com sinal ao retângulo arredondado (negativa dentro)
+  const dist = (x, z) => {
+    const qx = Math.abs(x) - AX + RC, qz = Math.abs(z) - AZ + RC;
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - RC;
+  };
+  // altura do pano sobre o apoio: assento, braços (|x| grande) e encosto (z < 0) mais alto
+  const altura = (x, z) => {
+    let h = 0.55 - 0.035 * (1 - ss(Math.abs(x), 0, 0.25)) * ss(z, -0.15, 0.1);         // assento afunda no meio
+    h += (0.75 - h) * ss(Math.abs(x), 0.22, 0.33);                                       // braços
+    h += (1.22 - 0.16 * (x / AX) ** 2 - h) * (1 - ss(z, -0.3, -0.16));                   // encosto, arredondado no alto
+    h -= 0.07 * ss(dist(x, z), -0.1, 0);                                                 // quina arredondada
+    return h + 0.012 * Math.sin(x * 23 + z * 7) * Math.sin(z * 19 - x * 5);             // vincos do tecido
+  };
+  const geo = new THREE.PlaneGeometry(2, 2, 64, 64).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, cores = [];
+  const poeira = new THREE.Color(0x8a8072), limpo = new THREE.Color(0xffffff), c = new THREE.Color();
+  const e = 1e-3;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), d = dist(x, z);
+    let px = x, pz = z, y;
+    if (d <= 0) y = altura(x, z);
+    else {
+      // normal da borda (gradiente da distância) e ponto mais próximo no apoio
+      let nx = dist(x + e, z) - dist(x - e, z), nz = dist(x, z + e) - dist(x, z - e);
+      const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+      const bx = x - nx * d, bz = z - nz * d, hb = altura(bx, bz);
+      const t = Math.min(d / QUEDA, 1), ang = Math.atan2(bz / AZ, bx / AX);
+      const barra = 0.02 + 0.04 * (0.5 + 0.5 * Math.sin(ang * 5 + 1.3));                // barra irregular
+      const dobra = 0.035 * t * t * Math.sin(ang * 11) + 0.02 * t * Math.sin(ang * 4 + 2);
+      const afasta = 0.025 + 0.13 * t * t * t + dobra + Math.max(0, d - QUEDA) * 0.35;  // abre na barra; sobra se espalha no chão
+      px = bx + nx * afasta; pz = bz + nz * afasta;
+      y = hb + (barra - hb) * (1 - (1 - t) ** 1.6);                                     // desce depressa e assenta na barra
+    }
+    pos.setXYZ(i, px, y, pz);
+    c.lerpColors(poeira, limpo, ss(y, 0.02, 0.5));
+    cores.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
 // =================================================================== LUSTRE
-function criarLustre(luzesVela) {
+function criarLustre() {
   const g = new THREE.Group(); g.name = 'Lustre';
   // corrente (elos alternados)
   for (let i = 0; i < 8; i++)
@@ -477,15 +756,5 @@ function criarLustre(luzesVela) {
     const a = (i / 16) * Math.PI * 2;
     g.add(malha(new THREE.OctahedronGeometry(0.05), cristal, [Math.cos(a) * R, Y - 0.12, Math.sin(a) * R], [0, 0, 0], [0.7, 1.6, 0.7], false));
   }
-  // luz pontual principal do salão (com sombras)
-  const luz = new THREE.PointLight(0xffa04a, 38, 22, 1.6);
-  luz.position.set(0, Y + 0.05, 0);
-  luz.castShadow = true;
-  luz.shadow.mapSize.set(1024, 1024);
-  luz.shadow.camera.near = 0.3; luz.shadow.camera.far = 22;
-  luz.shadow.bias = -0.002;
-  g.add(luz);
-  luzesVela.push({ luz, base: luz.intensity, fase: 0 });
-  g.userData.luz = luz;   // referência para o controle de luzes (main.js)
-  return g;
+  return g;   // a luz pontual (com sombras) vem do pool (criarLuzes)
 }

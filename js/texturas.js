@@ -639,8 +639,11 @@ export function texturaManometro() {
     const a = Math.PI * 0.75 + i * (Math.PI * 1.5 / 10);
     g.beginPath(); g.moveTo(C + Math.cos(a) * 46, C + Math.sin(a) * 46); g.lineTo(C + Math.cos(a) * 56, C + Math.sin(a) * 56); g.stroke();
   }
-  g.strokeStyle = '#c0261f'; g.lineWidth = 5;
-  g.beginPath(); g.arc(C, C, 52, Math.PI * 1.85, Math.PI * 2.25); g.stroke();
+  // faixas de vida: verde (cheia, início da escala), amarelo e vermelho (vazia, fim da escala)
+  g.lineWidth = 5;
+  for (const [cor, a0, a1] of [['#2e9e4a', 0.75, 1.5], ['#d9a400', 1.5, 1.875], ['#c0261f', 1.875, 2.25]]) {
+    g.strokeStyle = cor; g.beginPath(); g.arc(C, C, 52, Math.PI * a0, Math.PI * a1); g.stroke();
+  }
   return paraTextura(c, { nome: 'manometro' });
 }
 
@@ -764,6 +767,129 @@ export function texturaFlanela() {
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
   }
   return paraTextura(c, { nome: 'flanela', repetir: true });
+}
+
+// LENÇOL — linho cru envelhecido: trama fina, fios grossos, manchas amareladas (ladrilhável)
+export function texturaLencol() {
+  const S = 256;
+  const [c, g] = criarCanvas(S, S);
+  const r = rng(53);
+  g.fillStyle = '#d6cfbf'; g.fillRect(0, 0, S, S);
+  // manchas de umidade/amarelado, grandes e suaves
+  for (let i = 0; i < 10; i++) {
+    const x = r() * S, y = r() * S, raio = 30 + r() * 70, a = 0.06 + r() * 0.1;
+    emLaco(S, S, (dx, dy) => {
+      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, raio);
+      grd.addColorStop(0, `rgba(176,150,96,${a})`); grd.addColorStop(0.7, `rgba(176,150,96,${a * 0.4})`); grd.addColorStop(1, 'rgba(176,150,96,0)');
+      g.fillStyle = grd; g.fillRect(x + dx - raio, y + dy - raio, raio * 2, raio * 2);
+    });
+  }
+  // trama tafetá: urdume e trama a cada 4 px (divide 256 ⇒ ladrilhável)
+  for (let k = 0; k < S; k += 4) {
+    g.fillStyle = `rgba(90,80,60,${0.02 + r() * 0.025})`; g.fillRect(k, 0, 1, S);
+    g.fillStyle = `rgba(90,80,60,${0.02 + r() * 0.025})`; g.fillRect(0, k, S, 1);
+  }
+  // fios irregulares (slubs) mais grossos, típicos do linho
+  for (let i = 0; i < 40; i++) {
+    const vert = r() < 0.5, p = Math.floor(r() * S / 4) * 4 + 2, ini = r() * S, l = 20 + r() * 60;
+    g.fillStyle = r() < 0.5 ? 'rgba(255,250,235,0.14)' : 'rgba(80,70,50,0.08)';
+    emLaco(S, S, (dx, dy) => (vert ? g.fillRect(p + dx, ini + dy, 2, l) : g.fillRect(ini + dx, p + dy, l, 2)));
+  }
+  // pontinhos de poeira
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(60,50,40,${0.05 + r() * 0.12})`;
+    g.fillRect(r() * S, r() * S, 1, 1);
+  }
+  return paraTextura(c, { nome: 'lencol', repetir: true });
+}
+
+// GEMA — brilho interno de pedra lapidada, em tons de cinza (multiplica a cor da gema).
+// UV da LatheGeometry: u dá a volta (8 facetas), v vai da ponta do pavilhão (0) à mesa (1).
+export function texturaGema() {
+  const W = 256, H = 128;
+  const [c, g] = criarCanvas(W, H);
+  const r = rng(17);
+  // da ponta escura (embaixo) à mesa clara (em cima)
+  const fundo = g.createLinearGradient(0, H, 0, 0);
+  fundo.addColorStop(0, '#2a2a2a'); fundo.addColorStop(0.55, '#9a9a9a'); fundo.addColorStop(0.8, '#e8e8e8'); fundo.addColorStop(1, '#ffffff');
+  g.fillStyle = fundo; g.fillRect(0, 0, W, H);
+  // facetas: faixas alternadas claras/escuras, uma por faceta (8 em W)
+  for (let k = 0; k < 8; k++) {
+    const x = (k / 8) * W, grd = g.createLinearGradient(x, 0, x + W / 8, 0);
+    grd.addColorStop(0, 'rgba(255,255,255,0.25)'); grd.addColorStop(0.5, 'rgba(0,0,0,0.25)'); grd.addColorStop(1, 'rgba(255,255,255,0.15)');
+    g.fillStyle = grd; g.fillRect(x, 0, W / 8, H);
+  }
+  // reflexos internos: riscos diagonais finos e pontos de cintilação
+  for (let i = 0; i < 26; i++) {
+    const x = r() * W, y = r() * H, l = 10 + r() * 30, a = r() * Math.PI;
+    g.strokeStyle = `rgba(255,255,255,${0.25 + r() * 0.45})`; g.lineWidth = 1 + r() * 1.5;
+    g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); g.stroke();
+  }
+  for (let i = 0; i < 14; i++) {
+    const x = r() * W, y = H * (0.3 + r() * 0.6), raio = 3 + r() * 6;
+    const grd = g.createRadialGradient(x, y, 0, x, y, raio);
+    grd.addColorStop(0, 'rgba(255,255,255,1)'); grd.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = grd; g.fillRect(x - raio, y - raio, raio * 2, raio * 2);
+  }
+  return paraTextura(c, { nome: 'gema' });
+}
+
+// MOEDA — face cunhada: ouro em gradiente, aro em relevo, fantasminha e estrelas
+export function texturaMoeda() {
+  const S = 256, C = S / 2;
+  const [c, g] = criarCanvas(S, S);
+  const ouro = g.createRadialGradient(C * 0.8, C * 0.7, 10, C, C, C);
+  ouro.addColorStop(0, '#fff1b8'); ouro.addColorStop(0.55, '#e7b64c'); ouro.addColorStop(1, '#9a6618');
+  g.fillStyle = ouro; g.fillRect(0, 0, S, S);
+  // aro: anel claro em cima/esquerda e escuro embaixo/direita (luz rasante)
+  const aro = (r, w, claro, escuro) => {
+    g.lineWidth = w;
+    g.strokeStyle = escuro; g.beginPath(); g.arc(C + 2, C + 2, r, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = claro; g.beginPath(); g.arc(C - 1, C - 1, r, 0, Math.PI * 2); g.stroke();
+  };
+  aro(C - 10, 12, 'rgba(255,245,200,0.9)', 'rgba(90,55,10,0.8)');
+  // perolado: contas ao redor
+  for (let i = 0; i < 36; i++) {
+    const a = (i / 36) * Math.PI * 2, x = C + Math.cos(a) * (C - 28), y = C + Math.sin(a) * (C - 28);
+    g.fillStyle = 'rgba(110,70,15,0.7)'; g.beginPath(); g.arc(x + 1, y + 1, 3, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255,240,190,0.9)'; g.beginPath(); g.arc(x - 0.5, y - 0.5, 2.4, 0, Math.PI * 2); g.fill();
+  }
+  // fantasminha cunhado: sombra deslocada + corpo claro + olhos
+  const fantasma = (dx, dy, cor) => {
+    g.fillStyle = cor; g.beginPath();
+    g.moveTo(C - 42 + dx, C + 46 + dy);
+    g.lineTo(C - 42 + dx, C - 6 + dy);
+    g.arc(C + dx, C - 6 + dy, 42, Math.PI, 0);
+    g.lineTo(C + 42 + dx, C + 46 + dy);
+    for (let k = 0; k < 4; k++) {   // barra ondulada
+      const x0 = C + 42 - k * 21 + dx;
+      g.quadraticCurveTo(x0 - 5, C + 32 + dy, x0 - 10.5, C + 40 + dy);
+      g.quadraticCurveTo(x0 - 16, C + 50 + dy, x0 - 21, C + 46 + dy);
+    }
+    g.closePath(); g.fill();
+  };
+  fantasma(3, 3, 'rgba(100,60,10,0.75)');
+  fantasma(0, 0, '#f6d27a');
+  g.fillStyle = '#8a5a14';
+  for (const x of [-15, 15]) { g.beginPath(); g.ellipse(C + x, C - 8, 6, 9, 0, 0, Math.PI * 2); g.fill(); }
+  // estrelinhas
+  const estrela = (x, y, r) => {
+    g.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + (k * Math.PI) / 5, rr = k % 2 ? r * 0.45 : r; g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+    g.closePath(); g.fill();
+  };
+  g.fillStyle = 'rgba(100,60,10,0.7)'; estrela(C - 58, C - 44, 9); estrela(C + 60, C - 40, 7);
+  g.fillStyle = '#fff0b0'; estrela(C - 59, C - 45, 8); estrela(C + 59, C - 41, 6);
+  return paraTextura(c, { nome: 'moeda' });
+}
+
+// MOEDA (borda) — serrilha: listras verticais claras e escuras (repetida ao redor)
+export function texturaSerrilha() {
+  const [c, g] = criarCanvas(16, 16);
+  g.fillStyle = '#c99430'; g.fillRect(0, 0, 16, 16);
+  g.fillStyle = '#7a4c10'; g.fillRect(0, 0, 4, 16);
+  g.fillStyle = '#ffe49a'; g.fillRect(8, 0, 3, 16);
+  return paraTextura(c, { nome: 'moeda_serrilha', repetir: true });
 }
 
 // COURO — grão irregular, vincos e arranhões (botas e cinto)

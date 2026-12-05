@@ -8,6 +8,7 @@ import {
   texturaManometro, texturaCorrugada, texturaGradienteCone, texturaEmblema,
   texturaJeans, texturaFlanela, texturaCouro, porMetro, materialTexturizado, uvEmMetros,
 } from './texturas.js';
+import { REGRAS } from './regras.js';
 
 // ---------------------------------------------------------------- materiais
 // Tecidos e couro: as malhas que os usam têm UV em metros (uvEmMetros), então
@@ -17,6 +18,8 @@ const TEX = {
   flanela: porMetro(texturaFlanela(), 0.2),   // 1 xadrez = 20 cm
   couro:   porMetro(texturaCouro(), 0.1),
 };
+// cor e emissivo do núcleo por faixa de vida: verde, amarelo, vermelho
+const CORES_NUCLEO = [[0x9dffc0, 0x33ff88], [0xffe27a, 0xffb400], [0xff8a7a, 0xff2a1a]];
 const M = {
   pele:     new THREE.MeshStandardMaterial({ color: 0xf0c49c, roughness: 0.65 }),
   camisa:   materialTexturizado(TEX.flanela, { roughness: 0.85, relevo: 0.6 }),
@@ -58,6 +61,8 @@ export class Zelador extends THREE.Group {
     this.fase = 0;           // fase do ciclo de caminhada
     this.velocidade = 0;     // 0..1 (parado → andando)
     this.succao = false;     // gatilho do aspirador
+    this.vida = 1;           // 0..1, mostrada no manômetro (mostrarVida)
+    this.faixaVida = 0;      // 0 verde, 1 amarelo, 2 vermelho
 
     this.corpo = grupo('corpo');
     this.add(this.corpo);
@@ -69,6 +74,15 @@ export class Zelador extends THREE.Group {
     this.#aspirador();
     this.#bocalELanterna();
     this.#mangueira();
+
+    // contorno fixo da invulnerabilidade (opção "Reduzir piscadas"): uma cápsula
+    // com as faces de trás desenhadas, que vira uma silhueta clara em volta dele
+    this.contorno = new THREE.Mesh(new THREE.CapsuleGeometry(0.42, 1.0, 6, 16),
+      new THREE.MeshBasicMaterial({ color: 0xbfe6ff, transparent: true, opacity: 0.28, side: THREE.BackSide, depthWrite: false }));
+    this.contorno.name = 'Contorno de invulnerabilidade';
+    this.contorno.position.y = 0.95;
+    this.contorno.visible = false;
+    this.add(this.contorno);
   }
 
   // ------------------------------------------------------------ pernas/botas
@@ -231,7 +245,7 @@ export class Zelador extends THREE.Group {
     this.nucleo = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.15, 16),
       new THREE.MeshStandardMaterial({ color: 0x9dffc0, emissive: 0x33ff88, emissiveIntensity: 1.6, roughness: 0.4 }));
     this.nucleo.position.y = 0.035; a.add(this.nucleo);
-    // manômetro lateral com ponteiro animado
+    // manômetro lateral: o ponteiro mostra a vida do zelador (HUD diegético)
     const man = grupo('manometro', [0.15, 0.18, 0]);
     man.add(malha(new THREE.CylinderGeometry(0.045, 0.045, 0.025, 20), M.latao, [0, 0, 0], [0, 0, Math.PI / 2]));
     const mostrador = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20), new THREE.MeshStandardMaterial({ map: texturaManometro() }));
@@ -262,6 +276,17 @@ export class Zelador extends THREE.Group {
       [0, 0, 0.2], [Math.PI / 2, 0, 0]);
     n.add(boca);
     n.add(malha(new THREE.TorusGeometry(0.11, 0.013, 8, 28), M.vermelho, [0, 0, 0.26]));
+    // anel de bateria: contas que se apagam conforme a carga cai (Noite); oculto sem bateria em jogo
+    this.anelBateria = grupo('anelBateria', [0, 0, 0.255]);
+    this.contasBateria = Array.from({ length: REGRAS.SEGMENTOS_BATERIA }, (_, i) => {
+      const a = Math.PI / 2 - (i / REGRAS.SEGMENTOS_BATERIA) * Math.PI * 2;   // começa no alto, sentido horário
+      const conta = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), new THREE.MeshBasicMaterial({ color: 0x7cff9e }));
+      conta.position.set(Math.cos(a) * 0.128, Math.sin(a) * 0.128, 0);
+      this.anelBateria.add(conta);
+      return conta;
+    });
+    this.anelBateria.visible = false;
+    n.add(this.anelBateria);
     n.add(malha(new THREE.BoxGeometry(0.04, 0.09, 0.05), M.preto, [0, -0.07, -0.06])); // empunhadura
     // turbina giratória interna
     const turb = this.turbina = grupo('turbina', [0, 0, 0.17]);
@@ -279,10 +304,12 @@ export class Zelador extends THREE.Group {
     this.lente.position.z = 0.126; l.add(this.lente);
     n.add(l);
 
-    // Luz focal: ângulo de 28° = mesmo cone usado no teste do produto escalar
-    // (cos θ ≥ cos 28°) e alcance de 7,5 m = alcance máximo de sucção.
-    const ALCANCE = 7.5, ANGULO = THREE.MathUtils.degToRad(28);
-    const spot = this.spot = new THREE.SpotLight(0xfff1d0, 60, ALCANCE, ANGULO, 0.35, 1.2);
+    // Luz focal: ângulo e alcance vêm de REGRAS (28° e 7,5 m), os mesmos do teste
+    // do produto escalar (cos θ ≥ cos 28°). Só mudam juntos, por ajustarCone.
+    const ALCANCE = REGRAS.DIST_MAX, ANGULO = REGRAS.ANGULO_CONE;
+    this.intensidadeSpot = 60;
+    this.lanternaAcesa = true;   // o Jogo liga/desliga (a SpotLight fica na cena: só a intensidade vai a zero)
+    const spot = this.spot = new THREE.SpotLight(0xfff1d0, this.intensidadeSpot, ALCANCE, ANGULO, 0.35, 1.2);
     spot.position.set(0, 0, 0.13);
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
@@ -304,6 +331,36 @@ export class Zelador extends THREE.Group {
     l.add(this.cone);
 
     this.corpo.add(n);
+  }
+
+  // HUD diegético: v = vida / VIDA_MAX (0..1). O ponteiro do manômetro segue v e o
+  // núcleo de ectoplasma muda de cor com os mesmos limites da barra do HUD.
+  mostrarVida(v) {
+    this.vida = v;
+    const faixa = v > REGRAS.LIMIAR_VIDA_MEDIA ? 0 : v > REGRAS.LIMIAR_VIDA_CRITICA ? 1 : 2;
+    if (faixa === this.faixaVida) return;
+    this.faixaVida = faixa;
+    const [cor, emissivo] = CORES_NUCLEO[faixa];
+    this.nucleo.material.color.setHex(cor);
+    this.nucleo.material.emissive.setHex(emissivo);
+  }
+
+  // Muda o ângulo da SpotLight e a largura do cone visual (a base do cone escala com
+  // tan θ). Chamado só por Jogo#aplicarCone, junto com definirAnguloCone (regras.js).
+  // frac 0..1 acende as contas do anel (null esconde o anel)
+  mostrarBateria(frac) {
+    this.anelBateria.visible = frac !== null;
+    if (frac === null) return;
+    const acesas = Math.ceil(frac * REGRAS.SEGMENTOS_BATERIA);
+    const cor = frac > 0.5 ? 0x7cff9e : frac > REGRAS.LIMIAR_BATERIA_BAIXA ? 0xffe27a : 0xff4a3a;
+    this.contasBateria.forEach((c, i) => c.material.color.setHex(i < acesas ? cor : 0x1a1a1a));
+  }
+
+  ajustarCone(angulo, fatorIntensidade = 1) {
+    this.spot.angle = angulo;
+    const k = Math.tan(angulo) / Math.tan(REGRAS.ANGULO_CONE);
+    this.cone.scale.set(k, 1, k);
+    this.spot.intensity = this.intensidadeSpot * fatorIntensidade;
   }
 
   // ------------------------------------------- mangueira corrugada (TubeGeometry)
@@ -345,9 +402,12 @@ export class Zelador extends THREE.Group {
 
     // equipamento
     const pulso = 0.5 + 0.5 * Math.sin(t * (this.succao ? 14 : 4));
+    // ponteiro: vida cheia no início da escala (+2,2 rad, faixa verde), vazia no fim
+    // (−2,2 rad, faixa vermelha); a tremida antiga continua por cima
+    const angVida = THREE.MathUtils.lerp(-2.2, 2.2, this.vida);
     this.nucleo.material.emissiveIntensity = 1.0 + pulso * (this.succao ? 3 : 1.2);
     this.nucleo.scale.setScalar(0.92 + pulso * 0.1);
-    this.ponteiro.rotation.x = (this.succao ? -1.1 : 0.6) + Math.sin(t * 17) * (this.succao ? 0.12 : 0.03);
+    this.ponteiro.rotation.x = angVida + Math.sin(t * 17) * (this.succao ? 0.12 : 0.03);
     this.turbina.rotation.z += dt * (this.succao ? 45 : 3);
     for (const [i, e] of this.escapes.entries())
       e.position.y = 0.28 + (this.succao ? Math.sin(t * 60 + i) * 0.006 : 0);
@@ -358,9 +418,10 @@ export class Zelador extends THREE.Group {
       sob.position.y = this.succao ? 0.258 : 0.25;
     }
     // modulação tonal da lanterna no modo de sucção; o cone volumétrico e a
-    // lente só aparecem acesos quando a SpotLight está ligada (tecla 4)
-    this.cone.visible = this.spot.visible;
-    const cor = !this.spot.visible ? 0x222222 : this.succao ? 0xb6ffd2 : 0xfff1d0;
+    // lente só aparecem acesos com a lanterna ligada (tecla L / botão Y)
+    const acesa = this.spot.visible && this.lanternaAcesa;
+    this.cone.visible = acesa;
+    const cor = !acesa ? 0x222222 : this.succao ? 0xb6ffd2 : 0xfff1d0;
     this.spot.color.setHex(cor);
     this.cone.material.color.setHex(this.succao ? 0x9effc4 : 0xfff0c0);
     this.lente.material.color.setHex(cor);

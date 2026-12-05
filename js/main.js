@@ -3,7 +3,7 @@
 // ============================================================================
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { criarSala } from './Sala.js';
+import { criarSala, criarLuzes, SALAO } from './Sala.js';
 import { Zelador } from './Zelador.js';
 import { Fantasma } from './Fantasma.js';
 import { criarModoUV, criarAlternadorRelevo, layoutUV, imagensDaCena, baixarZip } from './inspecaoTexturas.js';
@@ -11,6 +11,17 @@ import { Jogo } from './Jogo.js';
 import { paraMapa, doMapa, anguloNoMapa, pontoCardeal } from './coordenadas.js';
 import { Hud } from './Hud.js';
 import { Som } from './Som.js';
+import { Entrada, NOMES_ACOES, nomeTecla } from './Entrada.js';
+import { carregarOpcoes, salvarOpcoes } from './opcoes.js';
+import { comprar } from './progresso.js';
+import { REGRAS, giroDoMouse } from './regras.js';
+
+// ------------------------------------------------------- modo desenvolvedor
+// Ligado: todas as teclas e painéis técnicos da apresentação. Desligado: só o jogo.
+const paramDev = new URLSearchParams(location.search).get('dev');
+const MODO_DEV = paramDev === '1' ? true : paramDev === '0' ? false : REGRAS.MODO_DEV;
+document.body.classList.toggle('sem-dev', !MODO_DEV);
+import { matrizPerspectiva, matrizOrtografica, alturaNaTela } from './projecao.js';
 
 // ------------------------------------------------------------- renderizador
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -28,7 +39,11 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05030a);
 scene.fog = new THREE.FogExp2(0x0b0814, 0.022);
 
-const sala = criarSala();
+// Luzes: um pool fixo (ambiente, lustre e 8 arandelas) que cada sala reparenta para as suas
+// luminárias. `sala` é o salão da Entrega 02, que nunca é descartado (a Noite monta as outras).
+const luzes = criarLuzes();
+scene.add(luzes.grupo);
+const sala = criarSala(SALAO, luzes);
 scene.add(sala.grupo);
 
 // ------------------------------------------------------------- personagem
@@ -38,25 +53,17 @@ zelador.rotation.y = Math.PI;          // começa olhando para o Norte (-Z)
 scene.add(zelador);
 
 // ------------------------------------------------------------- fantasmas
-// Um à frente de cada quadro, girado para encarar o centro do salão.
-const DIST_PAREDE = 8.2, ALT_FANTASMA = 2.2;
-const fantasmas = [
-  { nome: 'Fantasma Norte (Conde)',     cor: 0x7cff9e, pos: [0, ALT_FANTASMA, -DIST_PAREDE] },
-  { nome: 'Fantasma Leste (Floresta)',  cor: 0x6fb6ff, pos: [DIST_PAREDE, ALT_FANTASMA, 0] },
-  { nome: 'Fantasma Sul (Memento)',     cor: 0xc47bff, pos: [0, ALT_FANTASMA, DIST_PAREDE] },
-  { nome: 'Fantasma Oeste (Castelo)',   cor: 0xffa04d, pos: [-DIST_PAREDE, ALT_FANTASMA, 0] },
-].map(({ nome, cor, pos }) => {
-  const f = new Fantasma({ cor, nome });
-  f.position.set(...pos);
-  f.alturaBase = pos[1];
-  f.lookAt(0, pos[1], 0);              // +Z local apontando para o centro
+// Pool de 4: o Jogo dá a cada um o tipo (TIPOS em regras.js) e o quadro da sala atual
+// (no salão: Caçador no Norte, Tímido no Leste, Sombra no Sul e Blindado no Oeste).
+const fantasmas = SALAO.fantasmas.map((tipo) => {
+  const f = new Fantasma({ tipo });
   scene.add(f);
   return f;
 });
 
 // Fantasma Chefe: mesma classe, escala 2×, vermelho. Desperta no centro do
 // salão depois da 4ª captura (o Jogo controla quando ele aparece).
-const chefe = new Fantasma({ cor: 0xff2a2a, nome: 'Fantasma Chefe', chefe: true });
+const chefe = new Fantasma({ cor: 0xff2a2a, nome: 'Fantasma Chefe', chefe: true, forma: 'estrela' });
 chefe.position.set(0, 2.8, 0);
 chefe.alturaBase = 2.8;
 scene.add(chefe);
@@ -74,7 +81,38 @@ function alternarFov() {
   fovIdx = (fovIdx + 1) % FOVS.length;
   camera.fov = FOVS[fovIdx];
   camera.updateProjectionMatrix();          // reconstrói a matriz de projeção com o novo FOV
-  document.getElementById('hud-fov').textContent = FOVS[fovIdx] + '°';
+  atualizarHudProjecao();
+}
+
+// PROJEÇÃO ORTOGRÁFICA (tecla O) — uma segunda câmera, sem a divisão por w: objetos
+// iguais têm o mesmo tamanho na tela a qualquer distância. Ela copia a pose da câmera
+// perspectiva a cada quadro. A meia-altura do volume de visão é d · tan(fov/2), em que
+// d é a distância até o ponto para onde a câmera olha: nesse ponto as duas projeções
+// mostram os objetos do mesmo tamanho, e a diferença aparece longe e perto dele.
+const camOrto = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+let camAtiva = camera;                      // a câmera usada no render e na mira pelo cursor
+function alternarProjecao() {
+  camAtiva = camAtiva === camera ? camOrto : camera;
+  atualizarHudProjecao();
+}
+function atualizarHudProjecao() {
+  document.getElementById('hud-fov').textContent =
+    camAtiva === camera ? `perspectiva ${camera.fov}°` : `ortográfica (FOV ${camera.fov}°)`;
+}
+const focoCam = new THREE.Vector3();
+function sincronizarOrto() {
+  camOrto.position.copy(camera.position);
+  camOrto.quaternion.copy(camera.quaternion);
+  if (modo === 'livre') focoCam.copy(orbit.target);
+  else if (modo === 'topo') focoCam.set(0, 0, 0);
+  else focoCam.copy(alvoCam);
+  const meia = camera.position.distanceTo(focoCam) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  camOrto.top = meia;
+  camOrto.bottom = -meia;
+  camOrto.right = meia * camera.aspect;
+  camOrto.left = -meia * camera.aspect;
+  camOrto.updateProjectionMatrix();         // reconstrói a matriz ortográfica com o novo volume
+  camOrto.updateMatrixWorld();
 }
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.target.set(0, 1.5, 0);
@@ -119,10 +157,19 @@ function definirModo(m) {
   document.getElementById('hud-camera').textContent = NOMES_MODO[m];
 }
 
+// Fora do modo desenvolvedor a única câmera de jogo é a 3ª pessoa; a vista do
+// topo só aparece como mapa, com o jogo parado.
+function alternarMapa() {
+  if (jogo.fecharMapa()) { definirModo('terceira'); travarMouse(); }
+  else if (jogo.abrirMapa()) definirModo('topo');
+}
+
 function posicionarTerceira(fator) {
   posDesejada.copy(OFFSET_3P).applyAxisAngle(THREE.Object3D.DEFAULT_UP, zelador.rotation.y).add(zelador.position);
-  posDesejada.x = THREE.MathUtils.clamp(posDesejada.x, -9.6, 9.6);
-  posDesejada.z = THREE.MathUtils.clamp(posDesejada.z, -9.6, 9.6);
+  // a câmera não sai da sala atual (limites da sala menos uma margem)
+  const L = jogo.sala.limites, m = 0.4;
+  posDesejada.x = THREE.MathUtils.clamp(posDesejada.x, L.minX + m, L.maxX - m);
+  posDesejada.z = THREE.MathUtils.clamp(posDesejada.z, L.minZ + m, L.maxZ - m);
   camera.position.lerp(posDesejada, fator);
   const yaw = zelador.rotation.y;
   const frente = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw));
@@ -135,17 +182,30 @@ function posicionarTerceira(fator) {
 // Cada grupo pode ser ligado/desligado individualmente (teclas 1–5) para
 // mostrar a contribuição de cada fonte para a iluminação da cena.
 const GRUPOS_LUZ = [
-  { tecla: 'Digit1', nome: 'Ambiente (AmbientLight)',       luzes: [sala.luzes.ambiente] },
-  { tecla: 'Digit2', nome: 'Lustre (PointLight + sombra)',  luzes: [sala.luzes.lustre] },
-  { tecla: 'Digit3', nome: 'Arandelas (8 PointLights)',     luzes: sala.luzes.arandelas },
+  { tecla: 'Digit1', nome: 'Ambiente (AmbientLight)',       luzes: [luzes.ambiente] },
+  { tecla: 'Digit2', nome: 'Lustre (PointLight + sombra)',  luzes: [luzes.lustre.luz] },
+  { tecla: 'Digit3', nome: 'Arandelas (8 PointLights)',     luzes: luzes.velas.map((l) => l.luz) },
   { tecla: 'Digit4', nome: 'Lanterna (SpotLight + sombra)', luzes: [zelador.spot] },
   { tecla: 'Digit5', nome: 'Fantasmas (5 PointLights)',     luzes: [...fantasmas, chefe].map((f) => f.luz).filter(Boolean) },
 ];
+GRUPOS_LUZ.forEach((g) => (g.ligado = true));
 function atualizarHudLuzes() {
   document.getElementById('hud-luzes').innerHTML = GRUPOS_LUZ.map((g, i) =>
-    `<span class="${g.luzes[0].visible ? 'on' : 'off'}">[${i + 1}] ${g.nome}: ${g.luzes[0].visible ? 'ON' : 'OFF'}</span>`).join('<br />');
+    `<span class="${g.ligado ? 'on' : 'off'}">[${i + 1}] ${g.nome}: ${g.ligado ? 'ON' : 'OFF'}</span>`).join('<br />');
 }
-function alternarLuz(g) { const v = !g.luzes[0].visible; g.luzes.forEach((l) => (l.visible = v)); atualizarHudLuzes(); }
+function alternarLuz(g) { g.ligado = !g.ligado; atualizarHudLuzes(); }
+// Uma luz desligada NÃO fica invisível (visible = false): mudar o número de luzes
+// da cena faz o WebGL recompilar todos os shaders e o jogo engasga (o mesmo problema
+// que o Dante resolveu na captura dos fantasmas). Ela continua na cena e só tem a
+// intensidade zerada durante o render. A intensidade é guardada e restaurada logo
+// depois, porque a cintilação das velas e o Jogo a reescrevem a cada quadro.
+function renderizarComLuzes(desenhar) {
+  const apagadas = GRUPOS_LUZ.filter((g) => !g.ligado).flatMap((g) => g.luzes);
+  const salvas = apagadas.map((l) => l.intensity);
+  apagadas.forEach((l) => (l.intensity = 0));
+  desenhar();
+  apagadas.forEach((l, i) => (l.intensity = salvas[i]));
+}
 
 // --------------------------------------------------- auxiliares de inspeção
 // Grade 1 m, eixos globais e eixos locais de cada personagem (tecla H)
@@ -220,6 +280,61 @@ function atualizarPainel() {
   document.getElementById('painel-corpo').innerHTML = linhas.join('');
 }
 
+// ------------------------------------------- painel das matrizes de projeção (M)
+// Mostra a projectionMatrix da câmera ativa calculada pelo Three.js ao lado da
+// calculada à mão em projecao.js, a maior diferença entre elas e a altura na tela
+// de duas colunas de 6 m (uma perto e uma longe). Na perspectiva as alturas
+// mudam com a distância; na ortográfica ficam iguais.
+const painelMatrizes = document.getElementById('matrizes');
+const COLUNAS_TESTE = [
+  { nome: 'Coluna (−6, 6)', base: new THREE.Vector3(-6, 0, -6), topo: new THREE.Vector3(-6, 6, -6) },   // mapa (−6, 6)
+  { nome: 'Coluna (6, −6)', base: new THREE.Vector3(6, 0, 6), topo: new THREE.Vector3(6, 6, 6) },       // mapa (6, −6)
+];
+const ndcBase = new THREE.Vector3(), ndcTopo = new THREE.Vector3();
+function linhasDaMatriz(m) {   // elements é guardado por COLUNA: a linha r é e[r], e[r+4], e[r+8], e[r+12]
+  const e = m.elements;
+  return [0, 1, 2, 3].map((r) => [e[r], e[r + 4], e[r + 8], e[r + 12]]
+    .map((v) => (Math.abs(v) < 5e-7 ? 0 : v).toFixed(4).padStart(9, ' ')).join('')).join('\n');
+}
+function chamar(fn) {   // erro dentro do código à mão aparece no painel, não derruba o jogo
+  try { return { valor: fn() }; } catch (e) { return { erro: e.message }; }
+}
+function atualizarMatrizes() {
+  const persp = camAtiva === camera;
+  const ref = camAtiva.projectionMatrix;
+  const mao = chamar(() => persp
+    ? matrizPerspectiva(camera.fov, camera.aspect, camera.near, camera.far)
+    : matrizOrtografica(camOrto.left, camOrto.right, camOrto.top, camOrto.bottom, camOrto.near, camOrto.far));
+  const nomeFn = persp ? 'matrizPerspectiva' : 'matrizOrtografica';
+  let suaTxt, difTxt;
+  if (mao.erro) { suaTxt = `erro em ${nomeFn}:\n${mao.erro}`; difTxt = '—'; }
+  else if (!(mao.valor instanceof THREE.Matrix4)) { suaTxt = `falta implementar\n${nomeFn}\nem js/projecao.js`; difTxt = '—'; }
+  else {
+    suaTxt = linhasDaMatriz(mao.valor);
+    const dif = Math.max(...ref.elements.map((v, i) => Math.abs(v - mao.valor.elements[i])));
+    difTxt = `<span class="${dif <= 1e-6 ? 'ok' : 'erro'}">${dif.toExponential(1)} ${dif <= 1e-6 ? '✓ iguais' : '✗ diferentes'}</span>`;
+  }
+  const alturaPx = renderer.domElement.clientHeight;
+  const alturas = COLUNAS_TESTE.map((c) => {
+    ndcBase.copy(c.base).project(camAtiva); ndcTopo.copy(c.topo).project(camAtiva);
+    const fora = [ndcBase, ndcTopo].some((v) => Math.abs(v.z) > 1);
+    const ref3 = fora ? 'fora da vista' : `${(Math.abs(ndcTopo.y - ndcBase.y) / 2 * alturaPx).toFixed(0)} px`;
+    const sua = chamar(() => alturaNaTela(c.base, c.topo, camAtiva, alturaPx));
+    const suaH = sua.erro ? 'erro: ' + sua.erro : typeof sua.valor === 'number' ? `${sua.valor.toFixed(0)} px` : 'falta implementar';
+    const d = camAtiva.position.distanceTo(c.base).toFixed(1);
+    return `<tr><td>${c.nome}</td><td>${d} m</td><td>${ref3}</td><td>${suaH}</td></tr>`;
+  });
+  painelMatrizes.innerHTML = `
+    <b>Matriz de projeção</b> · ${persp ? `perspectiva ${camera.fov}°` : 'ortográfica'}
+    <div class="lado"><div><i>Three.js</i><pre>${linhasDaMatriz(ref)}</pre></div><div><i>projecao.js</i><pre>${suaTxt}</pre></div></div>
+    Maior diferença: ${difTxt}
+    <table><tr><th>Altura na tela</th><th>dist.</th><th>Three.js</th><th>projecao.js</th></tr>${alturas.join('')}</table>`;
+}
+function alternarMatrizes() {
+  painelMatrizes.classList.toggle('visivel');
+  if (painelMatrizes.classList.contains('visivel')) atualizarMatrizes();
+}
+
 // ---------------------------------------------- texturas: grade UV e exportação
 // U: troca as texturas de cor pela grade UV (mostra as coordenadas de textura).
 // R: liga/desliga os mapas de relevo (bump) para comparar o efeito da luz.
@@ -251,46 +366,64 @@ function imagensParaExportar() {
 }
 
 // ------------------------------------------------------------------ entrada
-const teclas = new Set();
-let pedidoEsquiva = false;
+// Movimento, mira, aspirador e esquiva vêm de Entrada (teclado remapeável + controle);
+// aqui ficam as teclas fixas: menu, pausa e inspeção técnica.
+const entrada = new Entrada();
+const TELAS_COM_ENTER = new Set(['menu', 'pausa', 'vitoria', 'derrota']);
+let remapeando = null;        // ação esperando uma tecla na tela "Controles"
 addEventListener('keydown', (e) => {
-  teclas.add(e.code);
   if (e.code === 'Space' || e.code === 'Tab') e.preventDefault();
+  if (remapeando) {
+    e.preventDefault();
+    const erro = e.code === 'Escape' ? null : entrada.remapear(remapeando, e.code);
+    remapeando = null;
+    mostrarControles(erro);
+    return;
+  }
   if (e.repeat) return;
-  if (e.code === 'Enter') { jogo.acaoPrincipal(); travarMouse(); }
+  if (e.code === 'Enter' && (jogo.jogando || TELAS_COM_ENTER.has(jogo.hud.telaAtual))) { jogo.acaoPrincipal(); travarMouse(); }
   // Sandbox: B entra (do menu, da pausa ou do fim); J chama o Chefe; F congela os fantasmas
   if (e.code === 'KeyB' && !jogo.jogando) { jogo.iniciarSandbox(); travarMouse(); }
-  if (e.code === 'KeyJ') jogo.despertarChefeAgora();
-  if (e.code === 'KeyF') jogo.alternarCongelar();
-  if (e.code === 'Backspace') { e.preventDefault(); if (['pausa', 'vitoria', 'derrota'].includes(jogo.estado)) jogo.voltarAoMenu(); }
+  if (e.code === 'Backspace') { e.preventDefault(); voltarTela(); }
   // (o Esc que solta a trava do mouse já pausou via pointerlockchange: não despausar em seguida)
   if (e.code === 'Escape' && !(jogo.estado === 'pausa' && performance.now() - jogo.pausadoEm < 400)) jogo.alternarPausa();
-  if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') pedidoEsquiva = true;
-  if (e.code === 'KeyM') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
+  if (e.code === 'KeyN') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
+  // C: no modo desenvolvedor alterna as três câmeras; fora dele, abre/fecha o mapa
+  if (e.code === 'KeyC') MODO_DEV ? definirModo(MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length]) : alternarMapa();
+
+  if (!MODO_DEV) return;   // daqui para baixo: teclas técnicas, só no modo desenvolvedor
+  if (e.code === 'KeyJ') jogo.despertarChefeAgora();
+  if (e.code === 'KeyF') jogo.alternarCongelar();
+  if (e.code === 'KeyM') alternarMatrizes();
   if (e.code === 'KeyI') document.body.classList.toggle('sem-paineis');
-  if (e.code === 'KeyC') definirModo(MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length]);
   const grupo = GRUPOS_LUZ.find((g) => g.tecla === e.code);
   if (grupo) alternarLuz(grupo);
   if (e.code === 'KeyP') alternarFov();
+  if (e.code === 'KeyO') alternarProjecao();
   if (e.code === 'KeyH') alternarAjudantes();
   if (e.code === 'KeyU') alternarUV();
   if (e.code === 'KeyR') alternarRelevo();
   if (e.code === 'KeyX') baixarZip(imagensParaExportar(), 'texturas_mansao_assombrada.zip');
 });
-addEventListener('keyup', (e) => teclas.delete(e.code));
-addEventListener('blur', () => { teclas.clear(); mouseSucao = false; });   // evita tecla "presa" ao trocar de janela
+addEventListener('blur', () => { mouseSucao = false; });   // evita clique "preso" ao trocar de janela
 
 // Mouse: clique segura o aspirador; com o ponteiro travado (Pointer Lock) o
 // movimento horizontal gira o zelador sem o cursor sair da janela.
-let mouseSucao = false, saindoDaTrava = false;
+let mouseSucao = false, saindoDaTrava = false, ignorarMouse = false;
 function travarMouse() {
   if (modo !== 'terceira' || document.pointerLockElement || !jogo.jogando) return;
-  try { renderer.domElement.requestPointerLock()?.catch?.(() => {}); } catch { /* navegador sem Pointer Lock */ }
+  // movimento cru do mouse (sem aceleração do sistema, que causa saltos); se o navegador
+  // não aceitar a opção, trava sem ela
+  const el = renderer.domElement;
+  try {
+    el.requestPointerLock({ unadjustedMovement: true })?.catch?.(() => el.requestPointerLock()?.catch?.(() => {}));
+  } catch { /* navegador sem Pointer Lock */ }
 }
 document.addEventListener('pointerlockchange', () => {
   // perder a trava durante a partida (Esc do navegador) pausa o jogo
   if (!document.pointerLockElement && jogo.jogando && !saindoDaTrava) jogo.pausar();
   saindoDaTrava = false;
+  ignorarMouse = !!document.pointerLockElement;   // o 1º movimento depois de travar costuma vir com um salto
 });
 // pointerdown/pointerup (e não mousedown): o OrbitControls também escuta eventos de
 // ponteiro no canvas, e assim nenhum dos dois "rouba" o clique do outro.
@@ -301,9 +434,93 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   travarMouse();
 });
 addEventListener('pointerup', (e) => { if (e.button === 0) mouseSucao = false; });
-document.getElementById('tela').addEventListener('click', () => { jogo.acaoPrincipal(); travarMouse(); });
+// Telas (menu, pausa, fim): um botão com data-acao executa a ação dele; fora do menu,
+// um clique em qualquer lugar continua ou recomeça (como antes).
+const telaEl = document.getElementById('tela');
+const opcoes = carregarOpcoes();
+function aplicarOpcoes() {
+  som.definirVolumes(opcoes.volMusica, opcoes.volEfeitos);
+  aplicarQualidade(opcoes.qualidade);
+}
+// Níveis de qualidade. Ligar/desligar sombras recompila os materiais: só acontece
+// quando a opção muda (no menu), nunca durante a partida.
+let qualidadeAtual = null;
+function aplicarQualidade(q) {
+  if (q === qualidadeAtual) return;
+  qualidadeAtual = q;
+  renderer.setPixelRatio(q === 'baixo' ? 1 : Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = q !== 'baixo';
+  zelador.spot.castShadow = q !== 'baixo';
+  luzes.lustre.luz.castShadow = q === 'alto';
+  scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
+}
+function mostrarOpcoes() { jogo.hud.mostrarTela('opcoes', { opcoes }); }
+function mostrarControles(erro = null) {
+  jogo.hud.mostrarTela('controles', { atalhos: entrada.atalhos, aguardando: remapeando, erro, NOMES_ACOES, nomeTecla });
+}
+// Backspace / botão B do controle: volta uma tela (Controles → Opções → menu; pausa e fim → menu)
+// Oficina: melhorias do aspirador compradas com as moedas da Noite
+function mostrarOficina() {
+  jogo.hud.mostrarTela('oficina', { progresso: jogo.progresso });
+  telaEl.querySelector('button:not([disabled])')?.focus();
+}
+
+function voltarTela() {
+  const t = jogo.hud.telaAtual;
+  if (t === 'controles') mostrarOpcoes();
+  else if (t === 'opcoes') jogo.mostrarMenu();
+  else if (t === 'oficina') jogo.estado === 'menu' ? jogo.mostrarMenu() : jogo.voltarAoMenu();
+  else if (['pausa', 'vitoria', 'derrota'].includes(jogo.estado)) jogo.voltarAoMenu();
+}
+const ACOES_TELA = {
+  jogar: () => jogo.reiniciar(),
+  noite: () => jogo.iniciarNoite(),
+  tutorial: () => jogo.iniciarTutorial(),
+  sandbox: () => jogo.iniciarSandbox(),
+  opcoes: mostrarOpcoes,
+  oficina: mostrarOficina,
+  comprar: (botao) => { if (comprar(jogo.progresso, botao.dataset.melhoria)) som.gema(); mostrarOficina(); },
+  controles: () => mostrarControles(),
+  voltar: voltarTela,
+  remapear: (botao) => { remapeando = botao.dataset.remapear; mostrarControles(); },
+  'atalhos-padrao': () => { entrada.restaurarPadrao(); mostrarControles(); },
+};
+telaEl.addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-acao]');
+  if (botao) ACOES_TELA[botao.dataset.acao]?.(botao);
+  else if (jogo.estado !== 'menu') jogo.acaoPrincipal();
+  travarMouse();
+});
+// controles da tela Opções (volumes e caixas de seleção)
+telaEl.addEventListener('input', (e) => {
+  const k = e.target.dataset.opcao;
+  if (!k) return;
+  const v = e.target;
+  opcoes[k] = v.type === 'checkbox' ? v.checked : v.type === 'range' ? Number(v.value) : v.value;
+  salvarOpcoes(opcoes);
+  aplicarOpcoes();
+});
+
+// Controle no menu e nas telas: direcional/analógico escolhe o botão, A confirma,
+// B volta, Start pausa/continua. Durante o jogo, Start pausa.
+function controleNasTelas(pad) {
+  const telaVisivel = telaEl.classList.contains('visivel');
+  if (!telaVisivel) {
+    if (pad.START) jogo.pausar();
+    if (pad.SELECT && !MODO_DEV) alternarMapa();   // Select/Back = C (mapa)
+    return;
+  }
+  const botoes = [...telaEl.querySelectorAll('button')];
+  const atual = botoes.indexOf(document.activeElement);
+  const passo = (pad.BAIXO || pad.DIR ? 1 : 0) - (pad.CIMA || pad.ESQ ? 1 : 0);
+  if (passo && botoes.length) botoes[(atual + passo + botoes.length) % botoes.length].focus();
+  if (pad.A) { if (atual >= 0) botoes[atual].click(); else jogo.acaoPrincipal(); }
+  if (pad.B) voltarTela();
+  if (pad.START && jogo.estado === 'pausa') jogo.continuar();
+}
 addEventListener('mousemove', (e) => {
-  if (modo === 'terceira' && jogo.jogando) zelador.rotation.y -= e.movementX * (document.pointerLockElement ? 0.0035 : 0.006);   // mira horizontal
+  if (ignorarMouse) { ignorarMouse = false; return; }
+  if (modo === 'terceira' && jogo.jogando) zelador.rotation.y += giroDoMouse(e.movementX, !!document.pointerLockElement);   // mira horizontal
   if (modo !== 'terceira') atualizarCursor(e);
 });
 
@@ -329,7 +546,7 @@ marcadorMira.rotation.x = -Math.PI / 2;
 marcadorMira.visible = false;
 scene.add(marcadorMira);
 function mirarNoCursor() {
-  raycaster.setFromCamera(cursorNdc, camera);
+  raycaster.setFromCamera(cursorNdc, camAtiva);
   if (!raycaster.ray.intersectPlane(planoMira, pontoMira)) return false;
   marcadorMira.position.set(pontoMira.x, 0.03, pontoMira.z);
   const dx = pontoMira.x - zelador.position.x, dz = pontoMira.z - zelador.position.z;
@@ -353,49 +570,27 @@ function direcaoRelativaACamera(frente, lado, saida) {
   return saida.set(frenteCam.x * frente - frenteCam.z * lado, 0, frenteCam.z * frente + frenteCam.x * lado);
 }
 
-// --------------------------------------------------------------- colisões
-const RAIO_ZELADOR = 0.35;
-function resolverColisoes(p) {
-  const L = sala.limites, m = RAIO_ZELADOR + 0.08;
-  p.x = THREE.MathUtils.clamp(p.x, L.minX + m, L.maxX - m);
-  p.z = THREE.MathUtils.clamp(p.z, L.minZ + m, L.maxZ - m);
-  for (const c of sala.colisores) {
-    if (c.tipo === 'circulo') {
-      const dx = p.x - c.x, dz = p.z - c.z, d = Math.hypot(dx, dz), min = c.r + RAIO_ZELADOR;
-      if (d < min && d > 1e-6) { p.x = c.x + (dx / d) * min; p.z = c.z + (dz / d) * min; }
-    } else {
-      const qx = THREE.MathUtils.clamp(p.x, c.minX, c.maxX), qz = THREE.MathUtils.clamp(p.z, c.minZ, c.maxZ);
-      const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz);
-      if (d < RAIO_ZELADOR && d > 1e-6) { p.x = qx + (dx / d) * RAIO_ZELADOR; p.z = qz + (dz / d) * RAIO_ZELADOR; }
-    }
-  }
-}
-
 // ------------------------------------------------------------------- jogo
 const som = new Som();
-const nomesQuadros = ['I. O Conde Sombrio', 'II. Floresta da Lua Cheia', 'III. Memento Mori', 'IV. Castelo da Tempestade'];
-const jogo = new Jogo({
-  scene, zelador, fantasmas, chefe, som, hud: new Hud(), resolverColisoes,
-  quadros: nomesQuadros.map((n) => sala.grupo.getObjectByName('Quadro: ' + n)),   // na ordem N, L, S, O
-});
+const jogo = new Jogo({ scene, salao: sala, luzes, zelador, fantasmas, chefe, som, opcoes, hud: new Hud() });
 
 // ----------------------------------------------------------- laço principal
 const mov = new THREE.Vector3();
 const tremorCam = new THREE.Vector3();
-let anterior = performance.now(), tempo = 0, quadros = 0, acumFps = 0;
+let anterior = performance.now(), tempo = 0, quadros = 0, acumFps = 0, acumLuzes = Infinity;
 
 function quadro(agora) {
   const dt = Math.min((agora - anterior) / 1000, 0.05);
   anterior = agora; tempo += dt;
 
   // entrada → direção de movimento no mundo, relativa à orientação do zelador (W = frente, D = direita)
-  const yaw = zelador.rotation.y;
-  const frente = (teclas.has('KeyW') || teclas.has('ArrowUp') ? 1 : 0) - (teclas.has('KeyS') || teclas.has('ArrowDown') ? 1 : 0);
-  const lado = (teclas.has('KeyD') || teclas.has('ArrowRight') ? 1 : 0) - (teclas.has('KeyA') || teclas.has('ArrowLeft') ? 1 : 0);
-  if (jogo.jogando && (teclas.has('KeyQ') || teclas.has('KeyE'))) {
-    zelador.rotation.y += dt * 2.2 * ((teclas.has('KeyQ') ? 1 : 0) - (teclas.has('KeyE') ? 1 : 0));
+  const ent = entrada.ler();
+  controleNasTelas(entrada.pad);
+  if (jogo.jogando && ent.giro) {
+    zelador.rotation.y += dt * ent.giro;
     cursorAtivo = false;
   }
+  const yaw = zelador.rotation.y, { frente, lado } = ent;
   if (modo === 'terceira') {
     // 3ª pessoa: a câmera fica atrás do zelador, então "frente" = para onde ELE olha
     mov.set(Math.sin(yaw) * frente - Math.cos(yaw) * lado, 0, Math.cos(yaw) * frente + Math.sin(yaw) * lado);
@@ -409,12 +604,17 @@ function quadro(agora) {
   if (mov.lengthSq() > 0) mov.normalize();
 
   // regras do jogo: movimento, fantasmas, captura, dano, pontuação, fim de partida
-  jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || teclas.has('Space'), esquivar: pedidoEsquiva });
-  pedidoEsquiva = false;
+  jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || ent.succao, esquivar: ent.esquivar, lanterna: ent.lanterna });
 
-  if (jogo.estado !== 'pausa') {
+  if (!jogo.parado) {
     zelador.atualizar(dt, tempo);
-    sala.atualizar(dt, tempo);
+    jogo.sala.atualizar(dt, tempo);
+    luzes.atualizar(dt, tempo);
+  }
+  // orçamento de luzes: só as arandelas mais próximas do zelador ficam acesas
+  if ((acumLuzes += dt) >= REGRAS.INTERVALO_LUZES) {
+    acumLuzes = 0;
+    luzes.acenderProximas(zelador.position, REGRAS.ARANDELAS_ACESAS);
   }
 
   if (modo === 'terceira') posicionarTerceira(1 - Math.exp(-dt * 6));
@@ -430,9 +630,14 @@ function quadro(agora) {
   const forca = modo === 'livre' ? 0 : jogo.tremor * jogo.tremor * 0.18;
   tremorCam.set((Math.random() - 0.5) * forca, (Math.random() - 0.5) * forca, (Math.random() - 0.5) * forca);
   camera.position.add(tremorCam);
+  sincronizarOrto();
 
-  renderer.render(scene, camera);   // aplica viewMatrix + projectionMatrix da câmera ativa
+  renderizarComLuzes(() => renderer.render(scene, camAtiva));   // aplica viewMatrix + projectionMatrix da câmera ativa
+  // ameaça fora da tela: sussurro posicional e setas na borda
+  som.atualizarSussurros(jogo.pool, camAtiva, jogo.jogando);   // o pool todo: os inativos fecham o sussurro
+  jogo.hud.setasBorda(jogo.todos, zelador, camAtiva, jogo.jogando);
   camera.position.sub(tremorCam);
+  if (painelMatrizes.classList.contains('visivel')) atualizarMatrizes();
 
   // HUD
   quadros++; acumFps += dt;
@@ -442,6 +647,7 @@ function quadro(agora) {
     document.getElementById('hud-pos').textContent =
       `(${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) · ${ang.toFixed(0)}° ${pontoCardeal(ang)}`;
     if (ajudantes.visible) atualizarPainel();
+    if (jogo.jogando) jogo.registrarFps(quadros / acumFps);
     quadros = 0; acumFps = 0;
   }
   if (!window.__PAUSA) requestAnimationFrame(quadro);
@@ -454,8 +660,10 @@ addEventListener('resize', () => {
 });
 
 definirModo('terceira');
+aplicarOpcoes();
 atualizarHudLuzes();
 atualizarHudTexturas();
+atualizarHudProjecao();
 requestAnimationFrame(quadro);
 
 // Acesso pelo console do navegador (útil para depurar e gerar capturas)
@@ -463,4 +671,4 @@ requestAnimationFrame(quadro);
 function passo(n = 1, dtSimulado = 1 / 30) {
   for (let i = 0; i < n; i++) { anterior -= dtSimulado * 1000; quadro(performance.now()); }
 }
-window.__cena = { scene, camera, renderer, zelador, fantasmas, chefe, jogo, orbit, definirModo, alternarAjudantes, atualizarPainel, passo, alternarUV, alternarRelevo, imagensParaExportar };
+window.__cena = { scene, camera, camOrto, get camAtiva() { return camAtiva; }, alternarProjecao, alternarMatrizes, renderer, zelador, fantasmas, chefe, jogo, orbit, definirModo, alternarAjudantes, atualizarPainel, passo, alternarUV, alternarRelevo, imagensParaExportar };
