@@ -1,5 +1,7 @@
 const ARQUIVO_MUSICA = 'audio/musica.mp3';
 const VOLUME_MUSICA = 0.35;   // 0 a 1 (os efeitos ficam por cima)
+const VOLUME_SUSSURRO = 0.5;  // ganho do sussurro de cada fantasma (antes da atenuação por distância)
+const CACANDO = new Set(['cacando', 'investida']);
 
 export class Som {
   constructor() {
@@ -7,6 +9,7 @@ export class Som {
     this.mudo = false;
     this.musica = null;
     this.semMusica = false;
+    this.sussurros = new Map();   // fantasma → { ganho, panner }
   }
 
 
@@ -45,9 +48,56 @@ export class Som {
     return this.mudo;
   }
 
+  // Sussurro em laço de um fantasma: ruído filtrado (passa-banda com LFO) → ganho →
+  // PannerNode HRTF. O ganho só abre enquanto ele caça ou investe.
+  #criarSussurro() {
+    const c = this.ctx;
+    const ruido = c.createBufferSource(); ruido.buffer = this.bufRuido; ruido.loop = true;
+    const filtro = c.createBiquadFilter(); filtro.type = 'bandpass';
+    filtro.frequency.value = 1600 + Math.random() * 900; filtro.Q.value = 7;
+    const lfo = c.createOscillator(), lfoGanho = c.createGain();
+    lfo.frequency.value = 0.35 + Math.random() * 0.5; lfoGanho.gain.value = 700;
+    lfo.connect(lfoGanho).connect(filtro.frequency);
+    const ganho = c.createGain(); ganho.gain.value = 0;
+    const panner = new PannerNode(c, {
+      panningModel: 'HRTF', distanceModel: 'inverse', refDistance: 1.5, maxDistance: 25, rolloffFactor: 1.3,
+    });
+    ruido.connect(filtro).connect(ganho).connect(panner).connect(this.mestre);
+    ruido.start(); lfo.start();
+    return { ganho, panner };
+  }
+
+  // A cada quadro: o ouvinte acompanha a câmera e cada sussurro, o seu fantasma.
+  // ativo = false (menu, pausa, fim) fecha todos os sussurros.
+  atualizarSussurros(fantasmas, camera, ativo) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime, L = c.listener;
+    camera.getWorldDirection(this.frente ??= camera.position.clone());
+    const p = camera.position, f = this.frente, u = camera.up;
+    if (L.positionX) {
+      L.positionX.setValueAtTime(p.x, t); L.positionY.setValueAtTime(p.y, t); L.positionZ.setValueAtTime(p.z, t);
+      L.forwardX.setValueAtTime(f.x, t); L.forwardY.setValueAtTime(f.y, t); L.forwardZ.setValueAtTime(f.z, t);
+      L.upX.setValueAtTime(u.x, t); L.upY.setValueAtTime(u.y, t); L.upZ.setValueAtTime(u.z, t);
+    } else {
+      L.setPosition(p.x, p.y, p.z); L.setOrientation(f.x, f.y, f.z, u.x, u.y, u.z);
+    }
+    for (const fan of fantasmas) {
+      const cacando = ativo && CACANDO.has(fan.jg.estado);
+      let s = this.sussurros.get(fan);
+      if (!s) {
+        if (!cacando) continue;
+        s = this.#criarSussurro();
+        this.sussurros.set(fan, s);
+      }
+      const q = fan.position;
+      s.panner.positionX.setValueAtTime(q.x, t); s.panner.positionY.setValueAtTime(q.y, t); s.panner.positionZ.setValueAtTime(q.z, t);
+      s.ganho.gain.setTargetAtTime(cacando ? VOLUME_SUSSURRO * (fan.chefe ? 1.4 : 1) : 0, t, 0.15);
+    }
+  }
+
   #criarAspirador() {
     const c = this.ctx;
-    const buf = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);
+    const buf = this.bufRuido = c.createBuffer(1, c.sampleRate * 2, c.sampleRate);   // ruído branco (também dos sussurros)
     const dados = buf.getChannelData(0);
     for (let i = 0; i < dados.length; i++) dados[i] = Math.random() * 2 - 1;
     const ruido = c.createBufferSource(); ruido.buffer = buf; ruido.loop = true;

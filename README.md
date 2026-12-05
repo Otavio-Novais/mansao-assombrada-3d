@@ -142,6 +142,8 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Vida do zelador:** 100 HP; um fantasma não atordoado que encosta nele (`d < 0,8 m`, Chefe `1,3 m`) tira 20 HP (Chefe 30), empurra o zelador e recua. Depois do dano há 1,2 s de invulnerabilidade (o zelador pisca).
 
+**Ameaça fora da tela:** cada fantasma que caça (ou o Chefe numa investida) **sussurra** num laço de áudio posicional (Web Audio `PannerNode` com modelo `HRTF`, ouvinte preso à câmera), e um fantasma a menos de 6 m que esteja fora do campo de visão ganha uma **seta na borda da tela**, na cor dele. Ao levar dano, o jogo congela por 3 quadros (pausa de impacto) antes do empurrão.
+
 **Chefe:** mais rápido e com investidas: treme por 0,9 s (a lanterna cancela a investida nesse momento) e avança a 6,5 m/s em linha reta, sem poder ser atordoado — é preciso **desviar** (Shift).
 
 **Coleta:** cada fantasma capturado deixa cair uma **gema** da sua cor; passar por ela dá +50 pontos e +15 HP.

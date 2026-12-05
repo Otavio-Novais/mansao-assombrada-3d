@@ -58,6 +58,7 @@ export class Jogo {
     this.particulas = new ParticulasSuccao(scene);
     this.gemas = [];
     this.empurrao = new THREE.Vector3();
+    this.empurraoPendente = new THREE.Vector3();   // aplicado depois da pausa de impacto
     this.puxao = new THREE.Vector3();
     this.dirEsquiva = new THREE.Vector3();
     this.recorde = lerRecorde();
@@ -233,6 +234,7 @@ export class Jogo {
     this.chefeEm = Infinity;          // relógio em que o Chefe desperta
     this.fimEm = Infinity;            // relógio em que a vitória é declarada (após a animação)
     this.invulneravel = 0;
+    this.hitstop = 0;                 // quadros restantes da pausa de impacto
     this.esquiva = 0;
     this.recargaEsquiva = 0;
     this.tremor = 0;                  // tremor de câmera (0..1)
@@ -290,6 +292,13 @@ export class Jogo {
       this.particulas.atualizar(dt, this.#posBocal());
       this.tremor = Math.max(0, this.tremor - dt * 2);
       this.flashDano = Math.max(0, this.flashDano - dt * 2);
+      return;
+    }
+
+    // pausa de impacto: a simulação fica parada alguns quadros e só então vem o empurrão
+    if (this.hitstop > 0) {
+      if (--this.hitstop === 0) this.empurrao.copy(this.empurraoPendente);
+      this.hud.atualizar(this);
       return;
     }
 
@@ -379,7 +388,8 @@ export class Jogo {
     const dano = f.chefe ? R.DANO_CHEFE : R.DANO;
     if (!this.treino) this.vida = Math.max(0, this.vida - dano);   // no Sandbox e no tutorial só o efeito visual
     this.invulneravel = R.INVULNERAVEL;
-    this.empurrao.set(-ux, 0, -uz).multiplyScalar(R.EMPURRAO);   // empurra para longe do fantasma
+    this.empurraoPendente.set(-ux, 0, -uz).multiplyScalar(R.EMPURRAO);   // empurra para longe do fantasma
+    this.hitstop = R.QUADROS_IMPACTO;
     this.tremor = 1;
     this.flashDano = 1;
     g.estado = 'recuando'; g.t = 0;

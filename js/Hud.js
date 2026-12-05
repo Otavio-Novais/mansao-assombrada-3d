@@ -1,4 +1,9 @@
+import * as THREE from 'three';
 import { formatarTempo, segundosExibidos, REGRAS as R } from './regras.js';
+
+const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
+const _p = new THREE.Vector3(), _ndc = new THREE.Vector3();
+const MARGEM_SETA = 36;   // px entre a seta e a borda da tela
 
 const $ = (id) => document.getElementById(id);
 
@@ -12,6 +17,41 @@ export class Hud {
   constructor() {
     this.msgTimer = null;
     this.cache = {};
+    // setas de aviso na borda da tela (uma por fantasma possível: 4 + Chefe)
+    this.setas = Array.from({ length: 5 }, () => {
+      const el = document.createElement('div');
+      el.className = 'seta-borda';
+      document.body.appendChild(el);
+      return el;
+    });
+  }
+
+  // Fantasma ativo a menos de DIST_AVISO do zelador e fora do campo de visão da câmera
+  // ganha uma seta na borda da tela, na cor dele, apontando para onde ele está.
+  // A posição vem do ponto em coordenadas de câmera: na frente (z < 0) usa a projeção
+  // (x/−z, y/−z); atrás, a seta vai para a borda de baixo, deslocada pelo x.
+  setasBorda(fantasmas, zelador, camera, ativo) {
+    const w = innerWidth, h = innerHeight;
+    let n = 0;
+    if (ativo) for (const f of fantasmas) {
+      if (n >= this.setas.length) break;
+      if (!ATIVOS.has(f.jg.estado)) continue;
+      if (Math.hypot(f.position.x - zelador.position.x, f.position.z - zelador.position.z) > R.DIST_AVISO) continue;
+      const naFrente = _p.copy(f.position).applyMatrix4(camera.matrixWorldInverse).z < 0;
+      const ndc = _ndc.copy(f.position).project(camera);
+      if (naFrente && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1) continue;   // está na tela
+      let dx, dy;
+      if (naFrente) { dx = ndc.x * w / 2; dy = ndc.y * h / 2; }
+      else { dx = _p.x; dy = -Math.abs(_p.z); }
+      const k = Math.min((w / 2 - MARGEM_SETA) / Math.max(Math.abs(dx), 1e-6), (h / 2 - MARGEM_SETA) / Math.max(Math.abs(dy), 1e-6));
+      const el = this.setas[n++];
+      el.style.display = 'block';
+      el.style.left = `${w / 2 + dx * k}px`;
+      el.style.top = `${h / 2 - dy * k}px`;
+      el.style.transform = `translate(-50%, -50%) rotate(${Math.atan2(-dy, dx)}rad)`;
+      el.style.setProperty('--c', hex(f.cor));
+    }
+    for (let i = n; i < this.setas.length; i++) this.setas[i].style.display = 'none';
   }
 
   // só altera o DOM quando o valor muda

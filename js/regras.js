@@ -20,6 +20,8 @@ export const REGRAS = {
   LIMIAR_VIDA_MEDIA: 0.5,     // fração da vida: acima = verde (barra do HUD e núcleo do aspirador)
   LIMIAR_VIDA_CRITICA: 0.25,  // fração da vida: abaixo = vermelho
   EMPURRAO: 6,                // m/s de recuo ao levar dano
+  QUADROS_IMPACTO: 3,         // quadros (≈ 0,05 s) de simulação congelada ao levar dano, antes do empurrão
+  DIST_AVISO: 6,              // m: fantasma fora da tela mais perto que isso ganha uma seta na borda
 
   // lanterna / captura (teste vetorial no plano XZ)
   DIST_MIN: 0.8,              // m

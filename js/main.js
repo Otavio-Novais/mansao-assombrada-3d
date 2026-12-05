@@ -547,6 +547,9 @@ function quadro(agora) {
   sincronizarOrto();
 
   renderizarComLuzes(() => renderer.render(scene, camAtiva));   // aplica viewMatrix + projectionMatrix da câmera ativa
+  // ameaça fora da tela: sussurro posicional e setas na borda
+  som.atualizarSussurros(jogo.todos, camAtiva, jogo.jogando);
+  jogo.hud.setasBorda(jogo.todos, zelador, camAtiva, jogo.jogando);
   camera.position.sub(tremorCam);
   if (painelMatrizes.classList.contains('visivel')) atualizarMatrizes();
 
