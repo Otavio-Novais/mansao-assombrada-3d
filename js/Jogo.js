@@ -225,7 +225,7 @@ export class Jogo {
   #reporFantasma(f, liberarEm) {
     const g = f.jg;
     Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm,
-      puxando: false, trocaPuxao: 0, tensao: 0, certo: false, errou: false,
+      puxando: false, trocaPuxao: 0, reacao: 0, tensao: 0, certo: false, errou: false,
       manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false });
     g.seta.visible = false;
     g.hpMax = g.hp;
@@ -588,8 +588,10 @@ export class Jogo {
       const ang = Math.atan2(p.x, p.z) + delta;
       p.set(Math.sin(ang), 0, Math.cos(ang));
       g.trocaPuxao = sortear(R.PUXAO_TROCA);
+      g.reacao = R.REACAO_TROCA;
       this.som.trocaPuxao();
     }
+    g.reacao -= dt;
 
     const a = e.dir.lengthSq() > 0 ? -(e.dir.x * p.x + e.dir.z * p.z) : 0;
     const certo = a > R.LIMIAR_PUXAO_CERTO;
@@ -598,7 +600,7 @@ export class Jogo {
       taxa = R.TAXA_SUCCAO_CERTA;
       this.puxandoContra = true;
       if (!g.certo) this.som.puxaoCerto();
-    } else if (a < R.LIMIAR_PUXAO_ERRADO) {
+    } else if (a < R.LIMIAR_PUXAO_ERRADO && g.reacao <= 0) {   // logo após a troca, ainda é tempo de reação
       taxa = -R.RECUPERA_ERRO;
       g.errou = true;
     }

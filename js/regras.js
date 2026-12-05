@@ -46,6 +46,7 @@ export const REGRAS = {
   ANGULO_MIN_TROCA: 60 * Math.PI / 180, // rad: a direção nova fica a pelo menos 60° da anterior
   LIMIAR_PUXAO_CERTO: 0.5,    // dir · (−puxão) acima disso: puxando certo
   LIMIAR_PUXAO_ERRADO: -0.2,  // dir · (−puxão) abaixo disso: andando a favor do fantasma
+  REACAO_TROCA: 0.3,          // s depois de cada troca em que andar a favor ainda não conta como erro (tempo de reação)
   SUBIDA_TENSAO: 2.0,         // 1/s: o medidor de tensão (0..1) enche em 0,5 s puxando certo
   QUEDA_TENSAO: 1.5,          // 1/s
   REGEN_HP: 0.08,             // HP/s recuperado quando não está atordoado

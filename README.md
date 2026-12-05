@@ -144,6 +144,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
   - `a > 0,5` (andando **contra** a seta): o HP cai 60 %/s, a seta fica verde e as partículas engrossam;
   - parado ou de lado: o HP cai 25 %/s (≈ 4 s num fantasma comum; o Chefe tem 200 %);
   - `a < −0,2` (andando a favor do fantasma): ele **recupera** 15 %/s;
+  - nos 0,3 s logo depois de cada troca (tempo de reação), andar a favor ainda não conta como erro;
   - capturar sem nenhum momento andando a favor é uma **captura perfeita** (+50 pontos);
 - sem estar atordoado, o fantasma recupera 8 %/s de HP.
 
