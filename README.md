@@ -157,6 +157,8 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 | Sombra | Sul | roxo, losango | fora do cone fica com **8 % da opacidade** (luz e ícone também); só o sussurro e um fio de partículas, a menos de 6 m, o denunciam |
 | Blindado | Oeste | laranja, quadrado | escudo brilhante na frente; vira-se devagar para o zelador e **só atordoa com a luz pelas costas** (`frente do fantasma · frente do zelador > 0,3`); aspirar depois de atordoado não exige as costas |
 
+**Chefe em três fases** (pelo HP, de 2,0): **A** como antes; abaixo de **1,4** começa a **B** — ele apaga o lustre e as arandelas passam a piscar devagar (2,5 Hz, ou 1 Hz com "Reduzir piscadas"); abaixo de **0,7** começa a **C** — ele mergulha num quadro e sai por outro, sorteado, a cada 4–6 s (o quadro de saída brilha 1 s antes). Cada troca de fase traz um rugido, tremor de câmera e 1,5 s em que ele não pode ser atordoado nem aspirado; a regeneração não o devolve à fase anterior. As luzes voltam quando ele é capturado ou a partida acaba.
+
 **Primeira noite (tutorial jogável):** opção do menu, destacada até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, puxar contra a seta até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
 
 **Vida no aspirador:** o ponteiro do manômetro do aspirador mostra a vida (faixa verde = cheia, vermelha = vazia) e o núcleo de ectoplasma fica verde acima de 50 %, amarelo até 25 % e vermelho abaixo — os mesmos limites da barra de vida do HUD, que ficou menor.

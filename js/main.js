@@ -577,7 +577,7 @@ function resolverColisoes(p) {
 const som = new Som();
 const nomesQuadros = ['I. O Conde Sombrio', 'II. Floresta da Lua Cheia', 'III. Memento Mori', 'IV. Castelo da Tempestade'];
 const jogo = new Jogo({
-  scene, zelador, fantasmas, chefe, som, opcoes, hud: new Hud(), resolverColisoes,
+  scene, sala, zelador, fantasmas, chefe, som, opcoes, hud: new Hud(), resolverColisoes,
   quadros: nomesQuadros.map((n) => sala.grupo.getObjectByName('Quadro: ' + n)),   // na ordem N, L, S, O
 });
 

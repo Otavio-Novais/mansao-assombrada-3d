@@ -31,8 +31,8 @@ function salvarRecorde(v) {
 }
 
 export class Jogo {
-  constructor({ scene, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes }) {
-    Object.assign(this, { scene, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes });
+  constructor({ scene, sala, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes }) {
+    Object.assign(this, { scene, sala, zelador, fantasmas, chefe, quadros, resolverColisoes, hud, som, opcoes });
     this.todos = [...fantasmas, chefe];
 
     // Rota de cada fantasma: sai de dentro do quadro (na parede) e para a 8,2 m do centro.
@@ -42,6 +42,8 @@ export class Jogo {
       f.jg = { origem, saida, liberarEm: R.LIBERACAO[i], quadro: quadros[i] };
     });
     chefe.jg = { origem: new THREE.Vector3(0, -1.2, 0), saida: new THREE.Vector3(0, 2.8, 0), liberarEm: Infinity, quadro: null };
+    chefe.jg.origem0 = chefe.jg.origem.clone();   // o Chefe sobe do chão; na fase C sai pelos quadros
+    chefe.jg.saida0 = chefe.jg.saida.clone();
 
     // malhas do zelador que piscam durante a invulnerabilidade (o cone de luz fica de fora)
     this.malhasZelador = [];
@@ -235,6 +237,11 @@ export class Jogo {
     f.definirVisibilidade(1);
     g.seta.visible = false;
     g.hpMax = g.hp;
+    if (f.chefe) {
+      Object.assign(g, { fase: 'A', invulFase: 0, proxTeleporte: Infinity, quadro: null });
+      g.origem.copy(g.origem0); g.saida.copy(g.saida0);
+      this.#restaurarLuzes();
+    }
     f.position.copy(g.origem);
     f.alturaBase = g.origem.y;
     f.scale.setScalar(0.001);
@@ -294,6 +301,7 @@ export class Jogo {
   }
 
   #fim(venceu, motivo) {
+    this.#restaurarLuzes();
     const { soma, n, min } = this.fps;
     if (n) console.log(`Desempenho da partida: média ${(soma / n).toFixed(1)} fps · mínimo ${min.toFixed(1)} fps (${n} amostras de 0,5 s)`);
     this.estado = venceu ? 'vitoria' : 'derrota';
@@ -354,6 +362,7 @@ export class Jogo {
     this.#separarFantasmas();
     if (this.relogio >= this.chefeEm) { this.chefeEm = Infinity; this.#despertarChefe(); }
 
+    this.#piscarArandelas();
     this.#atualizarGemas(dt, t, true);
     this.particulas.atualizar(dt, this.#posBocal());
     this.som.aspirador(entrada.succao, !!this.alvo);
@@ -460,6 +469,7 @@ export class Jogo {
     const extra = perfeita ? ` · Captura perfeita! +${R.PONTOS_PERFEITA}` : '';
     if (perfeita) { this.perfeitas++; this.pontos += R.PONTOS_PERFEITA; }
     if (f.chefe) {
+      this.#restaurarLuzes();
       this.chefeCapturado = !this.treino;           // no Sandbox o Chefe pode ser chamado de novo (J)
       this.pontos += R.PONTOS_CHEFE;
       if (!this.treino) this.fimEm = this.relogio + 1.0;
@@ -474,6 +484,56 @@ export class Jogo {
         setTimeout(() => this.jogando && this.hud.mensagem('Algo desperta no centro do salão...', 1.6), 500);
       }
     }
+  }
+
+  // ------------------------------------------------------------ Chefe em três fases
+  #restaurarLuzes() {
+    this.luzesApagadas = false;
+    this.sala.lustre.ligada = true;
+    for (const l of this.sala.velas) l.ligada = true;
+  }
+
+  // Fases B e C: lustre apagado e arandelas piscando devagar (menos de 3 vezes por segundo)
+  #piscarArandelas() {
+    if (!this.luzesApagadas) return;
+    const hz = this.opcoes.reduzirPiscadas ? R.PISCA_FASE_B_REDUZIDO : R.PISCA_FASE_B;
+    this.sala.velas.forEach((l, i) => (l.ligada = Math.sin(2 * Math.PI * hz * this.relogio + i * 1.7) > 0));
+  }
+
+  // Troca de fase pelo HP: rugido, tremor de câmera e INVULNERAVEL_FASE s sem atordoar nem aspirar.
+  // hpMax passa a ser o limiar da fase: a regeneração não devolve o Chefe à fase anterior.
+  #checarFase(f, g) {
+    const nova = g.fase === 'A' && g.hp <= R.FASE_B_HP ? 'B' : g.fase === 'B' && g.hp <= R.FASE_C_HP ? 'C' : null;
+    if (!nova) return false;
+    g.fase = nova;
+    g.hp = g.hpMax = nova === 'B' ? R.FASE_B_HP : R.FASE_C_HP;
+    Object.assign(g, { invulFase: R.INVULNERAVEL_FASE, atordoado: 0, exposicao: 0, puxando: false, certo: false, estado: 'cacando', t: 0, ataque: 3 });
+    f.aspirado = false;
+    f.atordoado = 0;
+    g.seta.visible = false;
+    this.tremor = 1;
+    this.som.rugido();
+    if (nova === 'B') {
+      this.luzesApagadas = true;
+      this.sala.lustre.ligada = false;
+      this.hud.mensagem('O CHEFE APAGOU AS LUZES!', 2.2, 'chefe');
+    } else {
+      this.#iniciarTeleporte(f, g);   // a fase C começa com ele mergulhando num quadro
+      this.hud.mensagem('O CHEFE ATRAVESSA OS QUADROS!', 2.2, 'chefe');
+    }
+    return true;
+  }
+
+  // Fase C: o Chefe entra no chão/quadro e sai por outro quadro, sorteado (diferente do último)
+  #iniciarTeleporte(f, g) {
+    const livres = this.fantasmas.filter((x) => x.jg.quadro !== g.quadro);
+    const ref = livres[Math.floor(Math.random() * livres.length)].jg;
+    g.quadro = ref.quadro;
+    g.origem.copy(ref.origem);
+    g.saida.copy(ref.saida).setY(g.saida0.y);
+    g.estado = 'sumindo'; g.t = 0;
+    f.aspirado = false;
+    g.seta.visible = false;
   }
 
   #brilhoQuadro(f, k) {
@@ -506,6 +566,7 @@ export class Jogo {
         this.#brilhoQuadro(f, 0.8 * (1 - k));
         if (k >= 1) {
           g.estado = 'cacando'; g.t = 0; g.ataque = 3;
+          if (f.chefe && g.fase === 'C') g.proxTeleporte = this.relogio + sortear(R.INTERVALO_TELEPORTE);
           g.yaw = Math.atan2(z.position.x - f.position.x, z.position.z - f.position.z);
         }
         return;
@@ -523,6 +584,21 @@ export class Jogo {
         return;
       }
 
+      case 'sumindo': {    // Chefe (fase C) encolhe e some; o quadro de saída já brilha
+        const k = Math.min(g.t / R.DURACAO_SUMIR, 1);
+        f.atualizar(dt, t);
+        f.scale.setScalar(f.escalaBase * (1 - k) + 0.001);
+        if (f.luz) f.luz.intensity = f.luzBase * (1 - k);
+        this.#brilhoQuadro(f, 0.9 * (0.5 + 0.5 * Math.sin(this.relogio * 18)));
+        if (k >= 1) { f.mostrarCorpo(false); g.estado = 'atravessando'; g.t = 0; }
+        return;
+      }
+
+      case 'atravessando': // dentro da parede: sai pelo quadro ao completar AVISO_QUADRO s de brilho
+        this.#brilhoQuadro(f, 0.9 * (0.5 + 0.5 * Math.sin(this.relogio * 18)));
+        if (g.t + R.DURACAO_SUMIR >= R.AVISO_QUADRO) { f.position.copy(g.origem); this.#iniciarSurgimento(f); }
+        return;
+
       case 'contido':
         // Sandbox: o fantasma volta ao quadro 4 s depois de capturado
         if (this.sandbox && !f.chefe && g.t > 4) this.#reporFantasma(f, this.relogio + 1);
@@ -531,8 +607,14 @@ export class Jogo {
 
     // ---------------- estados ativos: teste da lanterna (produto escalar)
     const tipo = TIPOS[f.tipo];
+    if (f.chefe) {
+      g.invulFase = Math.max(0, g.invulFase - dt);
+      // fase C: troca de quadro de tempos em tempos (não no meio de uma investida nem sendo aspirado)
+      if (['cacando', 'preparando'].includes(g.estado) && !f.aspirado && this.relogio >= g.proxTeleporte) { this.#iniciarTeleporte(f, g); return; }
+    }
     const mira = analisarMira(z.position.x, z.position.z, z.rotation.y, f.position.x, f.position.z);
-    const luzNoAlvo = z.spot.visible && mira.dentro && g.estado !== 'investida';
+    // logo depois de trocar de fase o Chefe fica imune à luz
+    const luzNoAlvo = z.spot.visible && mira.dentro && g.estado !== 'investida' && !(f.chefe && g.invulFase > 0);
     g.naLuz = luzNoAlvo;
     // Blindado: só a luz pelas costas atordoa (frente dele · frente do zelador > limiar)
     const porTras = f.tipo !== 'blindado'
@@ -636,6 +718,7 @@ export class Jogo {
     g.certo = certo;
     g.tensao = certo ? Math.min(1, g.tensao + R.SUBIDA_TENSAO * dt) : Math.max(0, g.tensao - R.QUEDA_TENSAO * dt);
     g.hp = Math.min(g.hpMax, g.hp - taxa * dt);
+    if (f.chefe && this.#checarFase(f, g)) return false;
     if (!this.alvo || g.hp / g.hpMax < this.alvo.jg.hp / this.alvo.jg.hpMax) this.alvo = f;
 
     // o fantasma foge na direção do puxão e arrasta o zelador junto

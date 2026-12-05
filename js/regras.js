@@ -84,6 +84,16 @@ export const REGRAS = {
   DURACAO_INVESTIDA: 0.85,    // s
   VEL_INVESTIDA: 6.5,         // m/s (não pode ser atordoado durante a investida: é preciso desviar)
 
+  // Chefe em três fases (pelo HP): A = como antes; B = luzes apagadas; C = troca de quadro
+  FASE_B_HP: 1.4,             // HP abaixo do qual começa a fase B
+  FASE_C_HP: 0.7,             // HP abaixo do qual começa a fase C
+  INVULNERAVEL_FASE: 1.5,     // s sem poder ser atordoado nem aspirado depois de trocar de fase
+  PISCA_FASE_B: 2.5,          // Hz das arandelas piscando na fase B (abaixo de 3 por segundo)
+  PISCA_FASE_B_REDUZIDO: 1,   // Hz com a opção "Reduzir piscadas"
+  INTERVALO_TELEPORTE: [4, 6], // s entre as passagens por um quadro na fase C (sorteado)
+  DURACAO_SUMIR: 0.6,         // s encolhendo para dentro do quadro
+  AVISO_QUADRO: 1.0,          // s que o quadro de saída brilha antes de o Chefe sair por ele
+
   // pontuação
   PONTOS_FANTASMA: 100,
   PONTOS_CHEFE: 300,
