@@ -192,6 +192,25 @@ export function formatarTempo(t) {
 }
 
 // Placar final. O bônus de tempo só existe na vitória (capturar o Chefe).
+// Melhorias do aspirador, compradas com moedas na Oficina (valem na Noite).
+// precos[n] = moedas para ir do nível n ao n + 1.
+export const MELHORIAS = {
+  succao:  { nome: 'Sucção',  precos: [3, 5, 8], porNivel: 0.10 },                 // +10 % na taxa de sucção por nível
+  bateria: { nome: 'Bateria', precos: [3, 5, 8], porNivel: 20 },                   // +20 de carga máxima por nível
+  cone:    { nome: 'Cone',    precos: [4, 6, 9], porNivel: 2 * Math.PI / 180,      // +2° no cone (luz e captura) por nível
+    maximo: 34 * Math.PI / 180 },                                                   // rad, teto do cone com melhorias
+};
+
+// Efeito dos níveis comprados ({ succao, bateria, cone }, de 0 a 3)
+export function efeitosMelhorias(niveis) {
+  const M = MELHORIAS, n = (k) => niveis?.[k] ?? 0;
+  return {
+    fatorSuccao: 1 + M.succao.porNivel * n('succao'),
+    bateriaMax: REGRAS.BATERIA_MAX + M.bateria.porNivel * n('bateria'),
+    anguloCone: Math.min(M.cone.maximo, REGRAS.ANGULO_CONE + M.cone.porNivel * n('cone')),
+  };
+}
+
 // Nota da vitória (S a D): soma de 0 a 100 pontos de desempenho.
 export const NOTAS = {
   PESO_TEMPO: 40,       // pontos com TEMPO_IDEAL s ou mais sobrando (proporcional abaixo disso)
@@ -201,12 +220,15 @@ export const NOTAS = {
   LIMITES: [['S', 90], ['A', 75], ['B', 55], ['C', 35]],   // pontos mínimos de cada nota; abaixo disso, D
 };
 
+// tempoRestante null (Noite, sem cronômetro): vida e perfeitas são reescaladas para somar 100
 export function notaFinal({ tempoRestante, vidaPerdida, perfeitas, capturas }) {
   const N = NOTAS;
   const frac = (v) => Math.max(0, Math.min(1, v));
-  const pontos = N.PESO_TEMPO * frac(tempoRestante / N.TEMPO_IDEAL)
-    + N.PESO_VIDA * frac(1 - vidaPerdida / REGRAS.VIDA_MAX)
-    + N.PESO_PERFEITAS * (capturas ? frac(perfeitas / capturas) : 0);
+  const semTempo = tempoRestante === null;
+  const escala = semTempo ? 100 / (N.PESO_VIDA + N.PESO_PERFEITAS) : 1;
+  const pontos = (semTempo ? 0 : N.PESO_TEMPO * frac(tempoRestante / N.TEMPO_IDEAL))
+    + escala * N.PESO_VIDA * frac(1 - vidaPerdida / REGRAS.VIDA_MAX)
+    + escala * N.PESO_PERFEITAS * (capturas ? frac(perfeitas / capturas) : 0);
   const nota = N.LIMITES.find(([, min]) => pontos >= min)?.[0] ?? 'D';
   return { nota, pontos: Math.round(pontos) };
 }

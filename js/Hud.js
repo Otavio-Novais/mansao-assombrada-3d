@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { formatarTempo, segundosExibidos, REGRAS as R } from './regras.js';
 import { svgForma } from './icones.js';
+import { MELHORIAS } from './regras.js';
+import { precoProximo } from './progresso.js';
 
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
 const _p = new THREE.Vector3(), _ndc = new THREE.Vector3();
@@ -146,6 +148,7 @@ export class Hud {
           <button data-acao="jogar">Desafio rápido<small>${R.TEMPO_PARTIDA} s · Enter</small></button>
           <button data-acao="sandbox">Sandbox<small>sem tempo e sem dano · B</small></button>
           <button data-acao="opcoes">Opções<small>som, acessibilidade, controles</small></button>
+          <button data-acao="oficina">Oficina<small>${d.moedas} moedas · melhorias para a Noite</small></button>
         </div>
         ${d.recorde || d.recordeNoite ? `<p class="recorde">Recorde: ${d.recorde} no Desafio · ${d.recordeNoite} na Noite</p>` : ''}
         <details>
@@ -204,6 +207,24 @@ export class Hud {
           </select></label>
         </div>
         <div class="botoes"><button data-acao="controles">Controles</button><button data-acao="voltar">Voltar</button></div>`;
+    } else if (tipo === 'oficina') {
+      const p = d.progresso, grau = (r) => Math.round(r * 180 / Math.PI);
+      const efeito = {
+        succao: (n) => `+${n * 10} % de sucção`,
+        bateria: (n) => `${R.BATERIA_MAX + n * MELHORIAS.bateria.porNivel} de carga`,
+        cone: (n) => `cone de ${grau(Math.min(MELHORIAS.cone.maximo, R.ANGULO_CONE + n * MELHORIAS.cone.porNivel))}°`,
+      };
+      const linhas = Object.entries(MELHORIAS).map(([k, m]) => {
+        const n = p.niveis[k], preco = precoProximo(p, k), max = m.precos.length;
+        const botao = preco === null ? '<span class="sub">no máximo</span>'
+          : `<button data-acao="comprar" data-melhoria="${k}" ${p.moedas < preco ? 'disabled' : ''}>${efeito[k](n + 1)} · ${preco} moedas</button>`;
+        return `<tr><td>${m.nome} ${'●'.repeat(n)}${'○'.repeat(max - n)}</td><td>${efeito[k](n)}</td><td>${botao}</td></tr>`;
+      }).join('');
+      html = `
+        <h2>Oficina</h2>
+        <p class="sub">Moedas: <b>${p.moedas}</b> · achadas sob lençóis e cortinas durante a Noite. As melhorias valem na Noite.</p>
+        <table class="placar oficina">${linhas}</table>
+        <div class="botoes"><button data-acao="voltar">Voltar</button></div>`;
     } else if (tipo === 'controles') {
       const linhas = Object.entries(d.NOMES_ACOES).map(([a, nome]) => `<tr><td>${nome}</td><td>
         <button data-acao="remapear" data-remapear="${a}" class="tecla">${d.aguardando === a ? 'aperte uma tecla…' : d.nomeTecla(d.atalhos[a][0])}</button></td></tr>`).join('');
@@ -227,6 +248,8 @@ export class Hud {
         <table class="placar">${linhas}<tr class="total"><td>Total</td><td></td><td>${d.placar.total}</td></tr></table>
         <p class="recorde">${d.nota ? `<span class="nota nota-${d.nota.nota}" title="${d.nota.pontos} de 100">${d.nota.nota}</span>` : ''}
           ${d.novoRecorde ? 'Novo recorde!' : `Recorde: ${d.recorde}`}</p>
+        ${d.moedas ? `<p class="sub">Moedas nesta noite: <b>${d.moedas.noite}</b> · total: <b>${d.moedas.total}</b></p>
+          <div class="botoes"><button data-acao="oficina">Oficina</button></div>` : ''}
         <p class="acao">Pressione <b>Enter</b> ou clique para jogar de novo</p>
         <p class="sub"><b>Backspace</b>: menu · <b>B</b>: Sandbox</p>`;
     }

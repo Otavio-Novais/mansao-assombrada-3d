@@ -1,7 +1,7 @@
 // Testes das funções puras de js/regras.js (npm test → node --test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REGRAS, NOTAS, analisarMira, cone, definirAnguloCone, notaFinal, placarFinal } from '../js/regras.js';
+import { REGRAS, NOTAS, MELHORIAS, analisarMira, cone, definirAnguloCone, efeitosMelhorias, notaFinal, placarFinal } from '../js/regras.js';
 
 const graus = (g) => g * Math.PI / 180;
 // fantasma a 5 m, desviado `a` graus da frente do zelador (yaw 0 = frente +Z)
@@ -41,4 +41,21 @@ test('nota: limites entre as letras', () => {
   assert.deepEqual(notaFinal({ tempoRestante: 40, vidaPerdida: 0, perfeitas: 2, capturas: 5 }), { nota: 'A', pontos: 82 });
   // 20 + 15 + 18 = 53 → C
   assert.equal(notaFinal({ tempoRestante: 12.5, vidaPerdida: 50, perfeitas: 3, capturas: 5 }).nota, 'C');
+});
+
+test('melhorias: sucção +10 %, bateria +20 e cone +2° por nível, até 34°', () => {
+  const e0 = efeitosMelhorias({ succao: 0, bateria: 0, cone: 0 });
+  assert.equal(e0.fatorSuccao, 1);
+  assert.equal(e0.bateriaMax, REGRAS.BATERIA_MAX);
+  assert.ok(Math.abs(e0.anguloCone - REGRAS.ANGULO_CONE) < 1e-12);
+  const e3 = efeitosMelhorias({ succao: 3, bateria: 3, cone: 3 });
+  assert.ok(Math.abs(e3.fatorSuccao - 1.3) < 1e-12);
+  assert.equal(e3.bateriaMax, REGRAS.BATERIA_MAX + 60);
+  assert.ok(Math.abs(e3.anguloCone - MELHORIAS.cone.maximo) < 1e-12);
+  assert.equal(MELHORIAS.cone.precos.length, 3);   // 28° + 3 × 2° = 34°
+});
+
+test('nota sem cronômetro (Noite): vida e perfeitas valem 100', () => {
+  assert.deepEqual(notaFinal({ tempoRestante: null, vidaPerdida: 0, perfeitas: 10, capturas: 10 }), { nota: 'S', pontos: 100 });
+  assert.equal(notaFinal({ tempoRestante: null, vidaPerdida: REGRAS.VIDA_MAX / 2, perfeitas: 5, capturas: 10 }).pontos, 50);
 });

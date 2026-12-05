@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { REGRAS as R, TIPOS, analisarMira, placarFinal, notaFinal, segundosExibidos, definirAnguloCone } from './regras.js';
+import { REGRAS as R, TIPOS, analisarMira, placarFinal, notaFinal, efeitosMelhorias, segundosExibidos, definirAnguloCone } from './regras.js';
 import { ParticulasSuccao } from './Particulas.js';
 import { Tutorial, tutorialFeito } from './Tutorial.js';
 import { criarSala } from './Sala.js';
 import { SALAS_DA_NOITE } from './noites.js';
+import { carregarProgresso, ganharMoeda } from './progresso.js';
 
 const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
@@ -86,6 +87,7 @@ export class Jogo {
     this.puxao = new THREE.Vector3();
     this.dirEsquiva = new THREE.Vector3();
     this.modo = 'desafio';          // 'desafio' (60 s, no salão) ou 'noite' (sala por sala)
+    this.progresso = carregarProgresso();   // moedas e melhorias da Oficina (valem na Noite)
     this.recorde = lerRecorde('desafio');
     this.noite = null;              // Noite em andamento: { i, rotulo }
     this.transicao = null;          // troca de sala em andamento: { t, destino, trocou }
@@ -107,7 +109,8 @@ export class Jogo {
   get treino() { return this.sandbox || !!this.tutorial; }
 
   mostrarMenu() {
-    this.hud.mostrarTela('menu', { recorde: lerRecorde('desafio'), recordeNoite: lerRecorde('noite'), tutorialFeito: tutorialFeito() });
+    this.hud.mostrarTela('menu', { recorde: lerRecorde('desafio'), recordeNoite: lerRecorde('noite'), tutorialFeito: tutorialFeito(),
+      moedas: this.progresso.moedas });
   }
 
   #sairDoTutorial() {
@@ -147,7 +150,10 @@ export class Jogo {
     this.modo = 'noite';
     this.#resetar();
     this.noite = { i: 0, rotulo: '' };
-    this.#aplicarCone();              // a bateria passa a valer
+    // melhorias compradas na Oficina: sucção, bateria máxima e cone
+    this.efeitos = efeitosMelhorias(this.progresso.niveis);
+    this.bateria = this.bateriaMax = this.efeitos.bateriaMax;
+    this.#aplicarCone();              // a bateria e o cone melhorado passam a valer
     this.#irParaSala(0);
     this.estado = 'jogando';
     this.hud.esconderTela();
@@ -376,7 +382,8 @@ export class Jogo {
     this.relogio = 0;                 // s desde o início da partida
     this.vida = R.VIDA_MAX;
     this.vidaPerdida = 0;             // soma do dano levado (as curas não descontam; usado na nota)
-    this.bateriaMax = R.BATERIA_MAX;
+    this.efeitos = efeitosMelhorias(null);   // sem melhorias (só a Noite usa as da Oficina)
+    this.bateriaMax = this.efeitos.bateriaMax;
     this.bateria = this.bateriaMax;   // carga da lanterna (só gasta na Noite)
     this.lanternaAcesa = true;
     this.carregando = false;          // parado junto a uma tomada
@@ -442,7 +449,8 @@ export class Jogo {
       vidaPerdida: this.vidaPerdida, perfeitas: this.perfeitas,
       capturas: this.capturas + (this.chefeCapturado ? 1 : 0),
     }) : null;
-    this.hud.mostrarTela(this.estado, { placar, motivo, recorde: this.recorde, novoRecorde, nota });
+    this.hud.mostrarTela(this.estado, { placar, motivo, recorde: this.recorde, novoRecorde, nota,
+      moedas: noite ? { noite: this.moedas, total: this.progresso.moedas } : null });
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -530,7 +538,8 @@ export class Jogo {
   // Também decide a intensidade: lanterna desligada = 0; sem bateria (Noite) = fraca e a 18°.
   #aplicarCone() {
     this.luzFraca = !!this.noite && this.bateria <= 0;
-    const angulo = this.luzFraca ? R.ANGULO_FRACO : this.opcoes.assistido ? R.ANGULO_ASSISTIDO : R.ANGULO_CONE;
+    const base = this.efeitos.anguloCone;   // 28°, ou mais com a melhoria do cone (Noite)
+    const angulo = this.luzFraca ? R.ANGULO_FRACO : this.opcoes.assistido ? Math.max(base, R.ANGULO_ASSISTIDO) : base;
     definirAnguloCone(angulo);
     this.zelador.ajustarCone(angulo, !this.lanternaAcesa ? 0 : this.luzFraca ? R.FATOR_LUZ_FRACA : 1);
     this.zelador.lanternaAcesa = this.lanternaAcesa;
@@ -884,6 +893,7 @@ export class Jogo {
     }
     g.certo = certo;
     g.tensao = certo ? Math.min(1, g.tensao + R.SUBIDA_TENSAO * dt) : Math.max(0, g.tensao - R.QUEDA_TENSAO * dt);
+    if (taxa > 0) taxa *= this.efeitos.fatorSuccao;   // melhoria da sucção (Noite)
     g.hp = Math.min(g.hpMax, g.hp - taxa * dt);
     if (f.chefe && this.#checarFase(f, g)) return false;
     if (!this.alvo || g.hp / g.hpMax < this.alvo.jg.hp / this.alvo.jg.hpMax) this.alvo = f;
@@ -1054,6 +1064,7 @@ export class Jogo {
         this.gemas.splice(i, 1);
         if (gm.moeda) {
           this.moedas++;
+          ganharMoeda(this.progresso);   // guardada na hora: vale mesmo se a noite acabar mal
           this.som.gema();
           this.hud.mensagem(`Moeda! (${this.moedas} nesta noite)`, 1.4, 'pontos');
           continue;

@@ -172,7 +172,17 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Chefe em três fases** (pelo HP, de 2,0): **A** como antes; abaixo de **1,4** começa a **B** — ele apaga o lustre e as arandelas passam a piscar devagar (2,5 Hz, ou 1 Hz com "Reduzir piscadas"); abaixo de **0,7** começa a **C** — ele mergulha num quadro e sai por outro, sorteado, a cada 4–6 s (o quadro de saída brilha 1 s antes). Cada troca de fase traz um rugido, tremor de câmera e 1,5 s em que ele não pode ser atordoado nem aspirado; a regeneração não o devolve à fase anterior. As luzes voltam quando ele é capturado ou a partida acaba.
 
-**Nota (S a D)** na tela de vitória, ao lado do recorde (`NOTAS` e `notaFinal()` em `js/regras.js`): até 40 pontos pelo tempo restante (25 s ou mais valem tudo; os 20 s extras do modo assistido não contam), até 30 pela vida perdida (curas não descontam) e até 30 pela fração de capturas perfeitas. S ≥ 90, A ≥ 75, B ≥ 55, C ≥ 35, D abaixo disso.
+**Nota (S a D)** na tela de vitória, ao lado do recorde (`NOTAS` e `notaFinal()` em `js/regras.js`): até 40 pontos pelo tempo restante (25 s ou mais valem tudo; os 20 s extras do modo assistido não contam), até 30 pela vida perdida (curas não descontam) e até 30 pela fração de capturas perfeitas. S ≥ 90, A ≥ 75, B ≥ 55, C ≥ 35, D abaixo disso. Na Noite não há cronômetro: vida e perfeitas são reescaladas para somar 100 (≈ 50 cada).
+
+**Oficina (melhorias):** as moedas achadas sob lençóis e cortinas na Noite ficam guardadas no navegador (`localStorage` `mansao_progresso`) assim que são coletadas. Na **Oficina** (menu, ou o botão na tela de fim da Noite) elas compram três melhorias de 3 níveis, que valem na Noite (`MELHORIAS` e `efeitosMelhorias()` em `js/regras.js`):
+
+| Melhoria | Por nível | Preços (moedas) |
+|---|---|---|
+| Sucção | +10 % na taxa de sucção | 3 · 5 · 8 |
+| Bateria | +20 de carga máxima | 3 · 5 · 8 |
+| Cone | +2° no cone (luz e captura juntos, por `#aplicarCone`), até 34° | 4 · 6 · 9 |
+
+O Desafio rápido de 60 s continua sem melhorias, para o recorde ser comparável.
 
 **Primeira noite (tutorial jogável):** opção do menu, destacada até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, puxar contra a seta até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
 
@@ -206,6 +216,7 @@ js/regras.js        constantes do jogo, teste do cone (produto escalar) e placar
 js/Particulas.js    partículas de ectoplasma do fantasma até o bocal (THREE.Points)
 js/Entrada.js       teclado (atalhos remapeáveis) e controle (Gamepad API)
 js/opcoes.js        opções do jogador guardadas no navegador
+js/progresso.js     moedas e melhorias da Oficina guardadas no navegador
 js/icones.js        formas dos ícones dos fantasmas (Canvas 2D e SVG)
 js/Tutorial.js      passos do tutorial "Primeira noite"
 js/Hud.js           placar, cronômetro, vida, alvo da sucção, mensagens e telas de menu/pausa/fim

@@ -13,6 +13,7 @@ import { Hud } from './Hud.js';
 import { Som } from './Som.js';
 import { Entrada, NOMES_ACOES, nomeTecla } from './Entrada.js';
 import { carregarOpcoes, salvarOpcoes } from './opcoes.js';
+import { comprar } from './progresso.js';
 import { REGRAS } from './regras.js';
 
 // ------------------------------------------------------- modo desenvolvedor
@@ -450,10 +451,17 @@ function mostrarControles(erro = null) {
   jogo.hud.mostrarTela('controles', { atalhos: entrada.atalhos, aguardando: remapeando, erro, NOMES_ACOES, nomeTecla });
 }
 // Backspace / botão B do controle: volta uma tela (Controles → Opções → menu; pausa e fim → menu)
+// Oficina: melhorias do aspirador compradas com as moedas da Noite
+function mostrarOficina() {
+  jogo.hud.mostrarTela('oficina', { progresso: jogo.progresso });
+  telaEl.querySelector('button:not([disabled])')?.focus();
+}
+
 function voltarTela() {
   const t = jogo.hud.telaAtual;
   if (t === 'controles') mostrarOpcoes();
   else if (t === 'opcoes') jogo.mostrarMenu();
+  else if (t === 'oficina') jogo.estado === 'menu' ? jogo.mostrarMenu() : jogo.voltarAoMenu();
   else if (['pausa', 'vitoria', 'derrota'].includes(jogo.estado)) jogo.voltarAoMenu();
 }
 const ACOES_TELA = {
@@ -462,6 +470,8 @@ const ACOES_TELA = {
   tutorial: () => jogo.iniciarTutorial(),
   sandbox: () => jogo.iniciarSandbox(),
   opcoes: mostrarOpcoes,
+  oficina: mostrarOficina,
+  comprar: (botao) => { if (comprar(jogo.progresso, botao.dataset.melhoria)) som.gema(); mostrarOficina(); },
   controles: () => mostrarControles(),
   voltar: voltarTela,
   remapear: (botao) => { remapeando = botao.dataset.remapear; mostrarControles(); },
