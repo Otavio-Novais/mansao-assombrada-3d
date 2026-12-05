@@ -144,7 +144,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Cenário interativo:**
 
-- **Lençóis e cortinas aspiráveis:** com a lanterna acesa sobre um móvel coberto ou uma cortina, segurar o aspirador por **1 s** (sem fantasma no bocal) arranca o pano — o lençol revela a poltrona, a cortina revela a janela ao luar. Pode cair uma **gema** (35 %) ou, na Noite, uma **moeda** (50 %), usada na Oficina.
+- **Lençóis e cortinas aspiráveis:** com a lanterna acesa sobre um móvel coberto ou uma cortina, segurar o aspirador por **1 s** (sem fantasma no bocal) arranca o pano — o lençol revela a poltrona, a cortina revela a janela ao luar. O lençol é uma grade dobrada sobre a silhueta da poltrona (`geometriaLencol` em `js/Sala.js`): dentro do contorno ela segue assento, braços e encosto; fora dele, a distância até o contorno vira descida até o chão, com dobras que crescem na barra. A textura de linho (`texturaLencol`) é Canvas 2D, e cores por vértice escurecem a barra (poeira). A poltrona fica invisível até o pano sair, para nada atravessar o tecido. Pode cair uma **gema** (35 %) ou, na Noite, uma **moeda** (50 %), usada na Oficina.
 - **Fantasmas apagam velas:** um fantasma a menos de 1,5 m (no plano) de uma arandela a apaga. O **interruptor** ao lado da porta de entrada (e da porta do salão) religa o lustre e as arandelas — menos nas fases B e C do Chefe, que cortou a energia.
 - **Escuro:** sem o lustre aceso e sem arandela acesa a 5 m, o fantasma persegue **25 % mais rápido**.
 

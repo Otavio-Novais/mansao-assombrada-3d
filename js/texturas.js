@@ -769,6 +769,40 @@ export function texturaFlanela() {
   return paraTextura(c, { nome: 'flanela', repetir: true });
 }
 
+// LENÇOL — linho cru envelhecido: trama fina, fios grossos, manchas amareladas (ladrilhável)
+export function texturaLencol() {
+  const S = 256;
+  const [c, g] = criarCanvas(S, S);
+  const r = rng(53);
+  g.fillStyle = '#d6cfbf'; g.fillRect(0, 0, S, S);
+  // manchas de umidade/amarelado, grandes e suaves
+  for (let i = 0; i < 10; i++) {
+    const x = r() * S, y = r() * S, raio = 30 + r() * 70, a = 0.06 + r() * 0.1;
+    emLaco(S, S, (dx, dy) => {
+      const grd = g.createRadialGradient(x + dx, y + dy, 0, x + dx, y + dy, raio);
+      grd.addColorStop(0, `rgba(176,150,96,${a})`); grd.addColorStop(0.7, `rgba(176,150,96,${a * 0.4})`); grd.addColorStop(1, 'rgba(176,150,96,0)');
+      g.fillStyle = grd; g.fillRect(x + dx - raio, y + dy - raio, raio * 2, raio * 2);
+    });
+  }
+  // trama tafetá: urdume e trama a cada 4 px (divide 256 ⇒ ladrilhável)
+  for (let k = 0; k < S; k += 4) {
+    g.fillStyle = `rgba(90,80,60,${0.02 + r() * 0.025})`; g.fillRect(k, 0, 1, S);
+    g.fillStyle = `rgba(90,80,60,${0.02 + r() * 0.025})`; g.fillRect(0, k, S, 1);
+  }
+  // fios irregulares (slubs) mais grossos, típicos do linho
+  for (let i = 0; i < 40; i++) {
+    const vert = r() < 0.5, p = Math.floor(r() * S / 4) * 4 + 2, ini = r() * S, l = 20 + r() * 60;
+    g.fillStyle = r() < 0.5 ? 'rgba(255,250,235,0.14)' : 'rgba(80,70,50,0.08)';
+    emLaco(S, S, (dx, dy) => (vert ? g.fillRect(p + dx, ini + dy, 2, l) : g.fillRect(ini + dx, p + dy, l, 2)));
+  }
+  // pontinhos de poeira
+  for (let i = 0; i < 900; i++) {
+    g.fillStyle = `rgba(60,50,40,${0.05 + r() * 0.12})`;
+    g.fillRect(r() * S, r() * S, 1, 1);
+  }
+  return paraTextura(c, { nome: 'lencol', repetir: true });
+}
+
 // COURO — grão irregular, vincos e arranhões (botas e cinto)
 export function texturaCouro() {
   const S = 256;

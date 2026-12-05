@@ -153,7 +153,10 @@ export const SALAO = {
 };
 
 // Materiais criados uma vez e usados por todas as salas: dispose() não os descarta
-const COMPARTILHADOS = new Set([madeiraEscura, madeiraMedia, latao, marmore, veludo, vela, chamaMat, cristal]);
+// lençol: linho com relevo; vertexColors escurece a barra (poeira perto do chão)
+const linho = T.materialTexturizado(T.porMetro(T.texturaLencol(), 0.8),
+  { roughness: 1, relevo: 0.3, side: THREE.DoubleSide, vertexColors: true });
+const COMPARTILHADOS = new Set([madeiraEscura, madeiraMedia, latao, marmore, veludo, vela, chamaMat, cristal, linho]);
 
 // Monta uma sala a partir da configuração (ver SALAO e js/noites.js). As luzes vêm
 // do pool `luzes` e só passam para esta sala em ativar().
@@ -264,7 +267,7 @@ export function criarSala(cfg, luzes) {
     sala.add(obj);
     colisores.push(tipo.colisor(obj));
     registro.push({ obj, nome: `${tipo.nome} (${m.x}, ${m.z})` });
-    if (tipo.aspiravel) aspiraveis.push({ nome: tipo.aspiravel, obj: obj.userData.lencol, cor: COR_LENCOL,
+    if (tipo.aspiravel) aspiraveis.push({ nome: tipo.aspiravel, obj: obj.userData.lencol, revela: obj.userData.poltrona, cor: COR_LENCOL,
       position: new THREE.Vector3(m.x, 0.6 * (m.escala ?? 1), m.z) });
   }
 
@@ -321,10 +324,14 @@ export function criarSala(cfg, luzes) {
       const w = k * 0.09 * Math.sin(performance.now() * 0.06);
       a.obj.scale.set(1 + w, 1 - Math.abs(w), 1 + w);
     },
-    arrancar(a) { a.removido = true; a.obj.visible = false; },
+    arrancar(a) { a.removido = true; a.obj.visible = false; if (a.revela) a.revela.visible = true; },
     // devolve lençóis e cortinas (o salão é reaproveitado a cada partida)
     restaurar() {
-      for (const a of aspiraveis) { Object.assign(a, { progresso: 0, removido: false }); a.obj.visible = true; a.obj.scale.set(1, 1, 1); }
+      for (const a of aspiraveis) {
+        Object.assign(a, { progresso: 0, removido: false });
+        a.obj.visible = true; a.obj.scale.set(1, 1, 1);
+        if (a.revela) a.revela.visible = false;
+      }
     },
     // empurra o ponto p (zelador de raio `raio`) para fora das paredes e da mobília
     colidir(p, raio) {
@@ -654,27 +661,66 @@ function criarEstante() {
 // =================================================================== MÓVEL COBERTO
 function criarMovelCoberto() {
   const g = new THREE.Group(); g.name = 'Móvel coberto';
-  const geo = new THREE.SphereGeometry(0.75, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.62);
-  // deforma o lençol para parecer tecido caído sobre uma poltrona
-  const pos = geo.attributes.position, v = new THREE.Vector3();
-  for (let i = 0; i < pos.count; i++) {
-    v.fromBufferAttribute(pos, i);
-    const ang = Math.atan2(v.z, v.x);
-    v.x *= 1.0 + 0.06 * Math.sin(ang * 7);
-    v.z *= 0.85 + 0.06 * Math.sin(ang * 5);
-    v.y = v.y * 1.35 + (v.z < 0 ? 0.25 * (-v.z) : 0); // encosto mais alto atrás
-    pos.setXYZ(i, v.x, v.y, v.z);
-  }
-  geo.computeVertexNormals();
-  const lencol = malha(geo, new THREE.MeshStandardMaterial({ color: 0xb8b3a8, roughness: 1, side: THREE.DoubleSide }), [0, -0.2, 0]);
+  const lencol = malha(geometriaLencol(), linho);
   g.add(lencol);
-  // a poltrona que o lençol esconde (aparece quando o aspirador o arranca)
+  // a poltrona que o lençol esconde: invisível até o aspirador arrancar o pano
+  // (assim nada atravessa o tecido)
   const poltrona = criarPoltrona();
   poltrona.scale.setScalar(0.85);
-  poltrona.rotation.y = Math.PI;
+  poltrona.visible = false;
   g.add(poltrona);
-  g.userData.lencol = lencol;
+  Object.assign(g.userData, { lencol, poltrona });
   return g;
+}
+
+// Pano drapeado sobre a silhueta de uma poltrona. Uma grade no plano XZ é dobrada:
+// dentro do "apoio" (retângulo arredondado do tamanho da poltrona) o pano segue a
+// altura do assento, dos braços e do encosto; fora dele, cada vértice volta para a
+// borda mais próxima e desce na vertical até o chão — a distância fora do apoio
+// vira descida —, abrindo-se um pouco na barra, com dobras que crescem para baixo.
+function geometriaLencol() {
+  const AX = 0.42, AZ = 0.40, RC = 0.16, QUEDA = 0.55;   // meias-larguras, raio do canto, faixa que vira descida (m)
+  const ss = THREE.MathUtils.smoothstep;
+  // distância com sinal ao retângulo arredondado (negativa dentro)
+  const dist = (x, z) => {
+    const qx = Math.abs(x) - AX + RC, qz = Math.abs(z) - AZ + RC;
+    return Math.hypot(Math.max(qx, 0), Math.max(qz, 0)) + Math.min(Math.max(qx, qz), 0) - RC;
+  };
+  // altura do pano sobre o apoio: assento, braços (|x| grande) e encosto (z < 0) mais alto
+  const altura = (x, z) => {
+    let h = 0.55 - 0.035 * (1 - ss(Math.abs(x), 0, 0.25)) * ss(z, -0.15, 0.1);         // assento afunda no meio
+    h += (0.75 - h) * ss(Math.abs(x), 0.22, 0.33);                                       // braços
+    h += (1.22 - 0.16 * (x / AX) ** 2 - h) * (1 - ss(z, -0.3, -0.16));                   // encosto, arredondado no alto
+    h -= 0.07 * ss(dist(x, z), -0.1, 0);                                                 // quina arredondada
+    return h + 0.012 * Math.sin(x * 23 + z * 7) * Math.sin(z * 19 - x * 5);             // vincos do tecido
+  };
+  const geo = new THREE.PlaneGeometry(2, 2, 64, 64).rotateX(-Math.PI / 2);
+  const pos = geo.attributes.position, cores = [];
+  const poeira = new THREE.Color(0x8a8072), limpo = new THREE.Color(0xffffff), c = new THREE.Color();
+  const e = 1e-3;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), z = pos.getZ(i), d = dist(x, z);
+    let px = x, pz = z, y;
+    if (d <= 0) y = altura(x, z);
+    else {
+      // normal da borda (gradiente da distância) e ponto mais próximo no apoio
+      let nx = dist(x + e, z) - dist(x - e, z), nz = dist(x, z + e) - dist(x, z - e);
+      const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+      const bx = x - nx * d, bz = z - nz * d, hb = altura(bx, bz);
+      const t = Math.min(d / QUEDA, 1), ang = Math.atan2(bz / AZ, bx / AX);
+      const barra = 0.02 + 0.04 * (0.5 + 0.5 * Math.sin(ang * 5 + 1.3));                // barra irregular
+      const dobra = 0.035 * t * t * Math.sin(ang * 11) + 0.02 * t * Math.sin(ang * 4 + 2);
+      const afasta = 0.025 + 0.13 * t * t * t + dobra + Math.max(0, d - QUEDA) * 0.35;  // abre na barra; sobra se espalha no chão
+      px = bx + nx * afasta; pz = bz + nz * afasta;
+      y = hb + (barra - hb) * (1 - (1 - t) ** 1.6);                                     // desce depressa e assenta na barra
+    }
+    pos.setXYZ(i, px, y, pz);
+    c.lerpColors(poeira, limpo, ss(y, 0.02, 0.5));
+    cores.push(c.r, c.g, c.b);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cores, 3));
+  geo.computeVertexNormals();
+  return geo;
 }
 
 // =================================================================== LUSTRE
