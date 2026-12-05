@@ -52,6 +52,11 @@ export const REGRAS = {
   HP_FANTASMA: 1.0,           // 100 %
   HP_CHEFE: 2.0,              // 200 %
 
+  // desempenho
+  ARANDELAS_ACESAS: 4,        // só as N arandelas mais próximas do zelador ficam com a luz acesa
+  INTERVALO_LUZES: 0.5,       // s entre recálculos das arandelas acesas
+  SUAVIZAR_LUZ: 5,            // 1/s: rapidez com que uma luz de vela acende ou apaga
+
   // modo assistido (opção): o cone muda junto com a SpotLight
   ANGULO_ASSISTIDO: 34 * Math.PI / 180, // rad
   TEMPO_EXTRA_ASSISTIDO: 20,  // s somados ao cronômetro

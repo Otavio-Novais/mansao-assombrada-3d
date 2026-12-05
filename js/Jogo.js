@@ -248,7 +248,8 @@ export class Jogo {
     this.capturas = 0;
     this.gemasColetadas = 0;
     this.perfeitas = 0;
-    this.desvios = 0;                 // investidas do Chefe terminadas com uma esquiva no meio
+    this.desvios = 0;
+    this.fps = { soma: 0, n: 0, min: Infinity };   // desempenho da partida (amostras de 0,5 s)                 // investidas do Chefe terminadas com uma esquiva no meio
     this.chefeCapturado = false;
     this.chefeEm = Infinity;          // relógio em que o Chefe desperta
     this.fimEm = Infinity;            // relógio em que a vitória é declarada (após a animação)
@@ -280,7 +281,15 @@ export class Jogo {
     this.som.aspirador(false, false);
   }
 
+  // amostra de FPS (média de 0,5 s) enquanto se joga; o resumo sai no console ao fim
+  registrarFps(v) {
+    this.fps.soma += v; this.fps.n++;
+    this.fps.min = Math.min(this.fps.min, v);
+  }
+
   #fim(venceu, motivo) {
+    const { soma, n, min } = this.fps;
+    if (n) console.log(`Desempenho da partida: média ${(soma / n).toFixed(1)} fps · mínimo ${min.toFixed(1)} fps (${n} amostras de 0,5 s)`);
     this.estado = venceu ? 'vitoria' : 'derrota';
     this.zelador.succao = false;
     this.alvo = null;

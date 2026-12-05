@@ -187,6 +187,10 @@ export class Hud {
             <small>contorno fixo no lugar da piscada ao levar dano; vinheta vermelha mais fraca</small></label>
           <label><input type="checkbox" data-opcao="assistido" ${marcado('assistido')}> Modo assistido
             <small>cone da lanterna de 34° (a luz e a captura juntas), +${R.TEMPO_EXTRA_ASSISTIDO} s e metade do dano</small></label>
+          <label>Qualidade <select data-opcao="qualidade">
+            ${[['baixo', 'Baixa — sem sombras'], ['medio', 'Média — só a sombra da lanterna'], ['alto', 'Alta — todas as sombras']]
+              .map(([v, n]) => `<option value="${v}" ${o.qualidade === v ? 'selected' : ''}>${n}</option>`).join('')}
+          </select></label>
         </div>
         <div class="botoes"><button data-acao="controles">Controles</button><button data-acao="voltar">Voltar</button></div>`;
     } else if (tipo === 'controles') {

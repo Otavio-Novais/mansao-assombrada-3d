@@ -8,6 +8,7 @@ export const PADRAO = {
   volEfeitos: 1,           // 0..1
   reduzirPiscadas: true,   // contorno fixo no lugar da piscada; vinheta de dano mais fraca
   assistido: false,        // cone maior (junto com a SpotLight), mais tempo, menos dano
+  qualidade: 'alto',       // 'baixo' (sem sombras, pixelRatio 1) · 'medio' (só a sombra da lanterna) · 'alto'
 };
 
 export function carregarOpcoes() {

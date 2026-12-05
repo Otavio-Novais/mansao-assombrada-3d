@@ -22,14 +22,17 @@ O objetivo é **iluminar (atordoar) e aspirar** os 4 fantasmas e o Chefe antes q
 
 ## Como executar
 
-Módulos ES não abrem via `file://`; é preciso um servidor local (e internet para baixar o Three.js do CDN). Na raiz do repositório:
+O projeto usa [Vite](https://vite.dev) e o Three.js r186 instalado pelo npm (`three@0.186.1`). Com o Node.js instalado, na raiz do repositório:
 
 ```bash
-python -m http.server 8000
-# abrir http://localhost:8000
+npm install        # uma vez
+npm run dev        # servidor de desenvolvimento: abre em http://localhost:5173
+npm test           # testes das regras puras (js/regras.js)
+npm run build      # gera a pasta estática dist/ (itch.io, GitHub Pages)
+npm run preview    # serve a pasta dist/ para conferir o build
 ```
 
-Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
+A pasta `dist/` usa caminhos relativos e pode ser publicada em qualquer subdiretório. Música de fundo opcional: coloque um arquivo em `public/audio/musica.mp3`.
 
 ## Controles
 
@@ -160,12 +163,15 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Fim de jogo:** vitória ao capturar os 4 fantasmas e o Chefe dentro dos 60 s; derrota se o tempo ou a vida acabar. A tela final mostra o placar detalhado; **Enter** reinicia.
 
-**Áudio:** aspirador, surgimento, atordoamento, captura, dano, gema, investida, tique-taque nos últimos 10 s, vitória e derrota, todos sintetizados com a Web Audio API ([`js/Som.js`](js/Som.js)). Música de fundo opcional: coloque um arquivo em `audio/musica.mp3` (instruções e fontes de músicas liberadas em [`audio/LEIA-ME.md`](audio/LEIA-ME.md)).
+**Desempenho:** a cada 0,5 s só as **4 arandelas mais próximas** do zelador ficam com a luz acesa (as outras têm a intensidade levada a zero aos poucos; nenhuma luz sai da cena, o que recompilaria os shaders) e a luz de um fantasma fica em zero enquanto ele está no quadro ou contido. Em **Opções → Qualidade**: Baixa (sem sombras, `pixelRatio` 1), Média (só a sombra da lanterna) e Alta (todas). Ao fim de cada partida, o console mostra a média e o mínimo de FPS.
+
+**Áudio:** aspirador, surgimento, atordoamento, captura, dano, gema, investida, tique-taque nos últimos 10 s, vitória e derrota, todos sintetizados com a Web Audio API ([`js/Som.js`](js/Som.js)). Música de fundo opcional: coloque um arquivo em `public/audio/musica.mp3`.
 
 ## Estrutura
 
 ```
-index.html          HUD + importmap do Three.js
+index.html          HUD (o Three.js vem do npm; ver package.json e vite.config.js)
+tests/              testes das regras puras (node --test)
 js/main.js          renderizador, câmeras, projeção, luzes, entrada, colisões, laço principal
 js/Jogo.js          jogabilidade: estados da partida, comportamento dos fantasmas, captura, dano, gemas, pontuação, vitória/derrota
 js/coordenadas.js   conversão Three.js (Y para cima) ⇄ mapa (X Leste, Y Norte, Z altura)

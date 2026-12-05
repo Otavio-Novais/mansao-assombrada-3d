@@ -102,6 +102,7 @@
     #tela details { margin-top: 10px; text-align: left; } #tela summary { cursor: pointer; color: #f2d995; font-family: var(--fonte-hud); text-align: center; }
     #tela .opcoes { display: flex; flex-direction: column; gap: 12px; text-align: left; margin: 12px auto; max-width: 460px; color: #e6d6b0; }
     #tela .opcoes small { display: block; color: #a89670; margin-left: 24px; }
+    #tela .opcoes select { margin-left: 10px; background: #1d1028; color: #f2d995; border: 1px solid #7a5a2a; padding: 3px; }
     #tela .opcoes input[type=range] { width: 220px; vertical-align: middle; margin-left: 10px; }
     #tela table.controles button.tecla { min-width: 150px; padding: 4px 10px; font-size: 14px; }
     #tela .erro { color: #ff8a7a; }
@@ -115,14 +116,6 @@
     .x { color: #ff5555; } .y { color: #55ff55; } .z { color: #5599ff; }
   </style>
   <!-- Three.js r186 via CDN (módulos ES) -->
-  <script type="importmap">
-    {
-      "imports": {
-        "three": "https://cdn.jsdelivr.net/npm/three@0.186.1/build/three.module.js",
-        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.186.1/examples/jsm/"
-      }
-    }
-  </script>
 </head>
 <body>
   <div id="app"></div>
@@ -190,6 +183,6 @@
 
   <div id="tela"><div class="cartao" id="tela-conteudo"></div></div>
 
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="./js/main.js"></script>
 </body>
 </html>

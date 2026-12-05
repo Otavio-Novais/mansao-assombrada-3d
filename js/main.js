@@ -433,7 +433,22 @@ addEventListener('pointerup', (e) => { if (e.button === 0) mouseSucao = false; }
 // um clique em qualquer lugar continua ou recomeça (como antes).
 const telaEl = document.getElementById('tela');
 const opcoes = carregarOpcoes();
-function aplicarOpcoes() { som.definirVolumes(opcoes.volMusica, opcoes.volEfeitos); }
+function aplicarOpcoes() {
+  som.definirVolumes(opcoes.volMusica, opcoes.volEfeitos);
+  aplicarQualidade(opcoes.qualidade);
+}
+// Níveis de qualidade. Ligar/desligar sombras recompila os materiais: só acontece
+// quando a opção muda (no menu), nunca durante a partida.
+let qualidadeAtual = null;
+function aplicarQualidade(q) {
+  if (q === qualidadeAtual) return;
+  qualidadeAtual = q;
+  renderer.setPixelRatio(q === 'baixo' ? 1 : Math.min(window.devicePixelRatio, 2));
+  renderer.shadowMap.enabled = q !== 'baixo';
+  zelador.spot.castShadow = q !== 'baixo';
+  sala.luzes.lustre.castShadow = q === 'alto';
+  scene.traverse((o) => { if (o.material) [].concat(o.material).forEach((m) => (m.needsUpdate = true)); });
+}
 function mostrarOpcoes() { jogo.hud.mostrarTela('opcoes', { opcoes }); }
 function mostrarControles(erro = null) {
   jogo.hud.mostrarTela('controles', { atalhos: entrada.atalhos, aguardando: remapeando, erro, NOMES_ACOES, nomeTecla });
@@ -465,7 +480,8 @@ telaEl.addEventListener('click', (e) => {
 telaEl.addEventListener('input', (e) => {
   const k = e.target.dataset.opcao;
   if (!k) return;
-  opcoes[k] = e.target.type === 'checkbox' ? e.target.checked : Number(e.target.value);
+  const v = e.target;
+  opcoes[k] = v.type === 'checkbox' ? v.checked : v.type === 'range' ? Number(v.value) : v.value;
   salvarOpcoes(opcoes);
   aplicarOpcoes();
 });
@@ -567,7 +583,7 @@ const jogo = new Jogo({
 // ----------------------------------------------------------- laço principal
 const mov = new THREE.Vector3();
 const tremorCam = new THREE.Vector3();
-let anterior = performance.now(), tempo = 0, quadros = 0, acumFps = 0;
+let anterior = performance.now(), tempo = 0, quadros = 0, acumFps = 0, acumLuzes = Infinity;
 
 function quadro(agora) {
   const dt = Math.min((agora - anterior) / 1000, 0.05);
@@ -600,6 +616,11 @@ function quadro(agora) {
     zelador.atualizar(dt, tempo);
     sala.atualizar(dt, tempo);
   }
+  // orçamento de luzes: só as arandelas mais próximas do zelador ficam acesas
+  if ((acumLuzes += dt) >= REGRAS.INTERVALO_LUZES) {
+    acumLuzes = 0;
+    sala.acenderProximas(zelador.position, REGRAS.ARANDELAS_ACESAS);
+  }
 
   if (modo === 'terceira') posicionarTerceira(1 - Math.exp(-dt * 6));
   if (modo === 'livre') {
@@ -631,6 +652,7 @@ function quadro(agora) {
     document.getElementById('hud-pos').textContent =
       `(${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) · ${ang.toFixed(0)}° ${pontoCardeal(ang)}`;
     if (ajudantes.visible) atualizarPainel();
+    if (jogo.jogando) jogo.registrarFps(quadros / acumFps);
     quadros = 0; acumFps = 0;
   }
   if (!window.__PAUSA) requestAnimationFrame(quadro);

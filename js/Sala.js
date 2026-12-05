@@ -6,6 +6,7 @@
 //   Origem (0,0,0) = centro do piso (ponto de aparição do Fantasma Chefe).
 // ============================================================================
 import * as THREE from 'three';
+import { REGRAS as R } from './regras.js';
 import * as T from './texturas.js';
 
 export const LARGURA = 20;      // eixo X
@@ -29,6 +30,12 @@ const veludo  = new THREE.MeshStandardMaterial({ color: 0x5a0f1c, roughness: 0.9
 const vela    = new THREE.MeshStandardMaterial({ color: 0xeee3c8, roughness: 0.8, emissive: 0x3a2a10, emissiveIntensity: 0.4 });
 const chamaMat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
 const cristal = new THREE.MeshPhysicalMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0, metalness: 0.1, clearcoat: 1 });
+
+// Uma luz de vela (arandela ou lustre): `ligada` é controlada pelo jogo (interruptor,
+// Chefe, vela apagada), `noOrcamento` pelo limite de arandelas acesas.
+function entradaVela(luz, fase) {
+  return { luz, base: luz.intensity, fase, ligada: true, noOrcamento: true, nivel: 1 };
+}
 
 export function criarSala() {
   const sala = new THREE.Group();
@@ -84,7 +91,7 @@ export function criarSala() {
       const { grupo, luz } = criarArandela();
       grupo.position.set(x, 3.3, 0);
       parede.add(grupo);
-      luzesVela.push({ luz, base: luz.intensity, fase: Math.random() * 100 });
+      luzesVela.push(entradaVela(luz, Math.random() * 100));
     }
     sala.add(parede);
     paredes[q.nome] = parede;
@@ -182,13 +189,19 @@ export function criarSala() {
   const ambiente = new THREE.AmbientLight(0x4a3c8c, 0.55);
   sala.add(ambiente);
 
-  // oscilação procedural das chamas (flicker)
+  // oscilação procedural das chamas (flicker). `nivel` segue suavemente o alvo
+  // (acesa e dentro do orçamento): apagar uma luz é zerar a intensidade, nunca
+  // removê-la da cena (o número de luzes muda os shaders e o jogo engasga).
   animaveis.push((dt, t) => {
     for (const l of luzesVela) {
+      const alvo = l.ligada && l.noOrcamento ? 1 : 0;
+      l.nivel = THREE.MathUtils.damp(l.nivel, alvo, R.SUAVIZAR_LUZ, dt);
       const f = Math.sin(t * 9 + l.fase) * 0.08 + Math.sin(t * 23 + l.fase * 2) * 0.05 + (Math.random() - 0.5) * 0.08;
-      l.luz.intensity = l.base * (1 + f);
+      l.luz.intensity = l.base * (1 + f) * l.nivel;
     }
   });
+  const velas = luzesVela.filter((l) => l.luz !== lustre.userData.luz);   // as 8 arandelas
+  const _pos = new THREE.Vector3();
 
   return {
     grupo: sala, colisores, registro,
@@ -199,6 +212,14 @@ export function criarSala() {
       arandelas: luzesVela.map((l) => l.luz).filter((l) => l !== lustre.userData.luz),
     },
     limites: { minX: -MEIA_L, maxX: MEIA_L, minZ: -MEIA_P, maxZ: MEIA_P },
+    velas,
+    lustre: luzesVela.find((l) => l.luz === lustre.userData.luz),
+    // Orçamento de luzes: só as n arandelas mais próximas de p ficam acesas
+    acenderProximas(p, n) {
+      velas.map((l) => ({ l, d: l.luz.getWorldPosition(_pos).distanceToSquared(p) }))
+        .sort((a, b) => a.d - b.d)
+        .forEach(({ l }, i) => (l.noOrcamento = i < n));
+    },
     atualizar(dt, t) { for (const f of animaveis) f(dt, t); },
   };
 }
@@ -485,7 +506,7 @@ function criarLustre(luzesVela) {
   luz.shadow.camera.near = 0.3; luz.shadow.camera.far = 22;
   luz.shadow.bias = -0.002;
   g.add(luz);
-  luzesVela.push({ luz, base: luz.intensity, fase: 0 });
+  luzesVela.push(entradaVela(luz, 0));
   g.userData.luz = luz;   // referência para o controle de luzes (main.js)
   return g;
 }
