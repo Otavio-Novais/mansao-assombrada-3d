@@ -116,8 +116,9 @@ const MOVEIS = {
   mesaCha:  { nome: 'Mesa de chá',            criar: () => criarMesaRedonda(0.55, 0.7),     colisor: circulo(0.6) },
   aparador: { nome: 'Aparador c/ candelabro', criar: () => criarMesaRedonda(0.5, 0.95, true), colisor: circulo(0.55) },
   estante:  { nome: 'Estante de livros',      criar: () => criarEstante(),                  colisor: (o) => caixaRotacionada(o, 2.2, 0.5) },
-  coberto:  { nome: 'Móvel coberto',          criar: () => criarMovelCoberto(),             colisor: circulo(0.75) },
+  coberto:  { nome: 'Móvel coberto',          criar: () => criarMovelCoberto(),             colisor: circulo(0.75), aspiravel: 'Lençol' },
 };
+const COR_LENCOL = new THREE.Color(0xb8b3a8), COR_CORTINA = new THREE.Color(0x8a1a2c);
 
 // Paredes: N, L, S, O. O +Z local de cada parede aponta para dentro da sala e o
 // +X local corre ao longo dela (é o `x` dos quadros, arandelas e portas).
@@ -136,6 +137,7 @@ export const SALAO = {
   quadros: [{ parede: 'N', x: 0, pintura: 0 }, { parede: 'L', x: 0, pintura: 1 }, { parede: 'S', x: 0, pintura: 2 }, { parede: 'O', x: 0, pintura: 3 }],
   arandelas: ['N', 'L', 'S', 'O'].flatMap((parede) => [-2.1, 2.1].map((x) => ({ parede, x }))),
   portas: { entrada: { parede: 'S', x: 5.5 } },   // porta dupla (x local 5,5 ⇒ x mundial −5,5)
+  interruptores: [{ parede: 'S', x: 3.2 }],        // ao lado da porta: religa as velas apagadas pelos fantasmas
   mobilia: [
     ...[[-6, -6], [6, -6], [-6, 6], [6, 6]].map(([x, z]) => ({ tipo: 'coluna', x, z })),
     { tipo: 'relogio', x: 8.9, z: -8.9, rot: -Math.PI / 4 },   // canto Nordeste, olhando o centro
@@ -224,6 +226,25 @@ export function criarSala(cfg, luzes) {
     registro.push({ obj: porta, nome: `Porta (${papel}, ${PAREDES[d.parede].nome})` });
   }
 
+  // lençóis e cortinas que o aspirador arranca: { nome, obj (some), position (centro no mundo), cor, ... }
+  const aspiraveis = [];
+  // cortinas: janela com duas folhas de veludo na frente (as folhas são aspiráveis)
+  const cortinas = (cfg.cortinas ?? []).map((d) => {
+    const c = criarCortina();
+    c.position.set(d.x, 0, 0);
+    paredes[d.parede].add(c);
+    registro.push({ obj: c, nome: `Cortina (${PAREDES[d.parede].nome})` });
+    return c;
+  });
+  // interruptores: encostar religa o lustre e as arandelas da sala
+  const interruptores = (cfg.interruptores ?? []).map((d) => {
+    const i = criarInterruptor();
+    i.position.set(d.x, 0, 0);
+    paredes[d.parede].add(i);
+    registro.push({ obj: i, nome: `Interruptor (${PAREDES[d.parede].nome})` });
+    return { obj: i, parede: paredes[d.parede] };
+  });
+
   // tomadas (Noite): recarregam a bateria da lanterna com o zelador parado em frente
   const tomadas = (cfg.tomadas ?? []).map((d) => {
     const tomada = criarTomada();
@@ -243,6 +264,8 @@ export function criarSala(cfg, luzes) {
     sala.add(obj);
     colisores.push(tipo.colisor(obj));
     registro.push({ obj, nome: `${tipo.nome} (${m.x}, ${m.z})` });
+    if (tipo.aspiravel) aspiraveis.push({ nome: tipo.aspiravel, obj: obj.userData.lencol, cor: COR_LENCOL,
+      position: new THREE.Vector3(m.x, 0.6 * (m.escala ?? 1), m.z) });
   }
 
   if (cfg.teias) {   // teias de aranha nos 4 cantos superiores
@@ -275,6 +298,10 @@ export function criarSala(cfg, luzes) {
   };
   const entrada = pontoPorta(portas.entrada), saida = pontoPorta(portas.saida);
   for (const t of tomadas) Object.assign(t, pontoPorta(t));   // pos no chão junto à parede e normal
+  for (const i of interruptores) Object.assign(i, pontoPorta(i));
+  for (const c of cortinas) aspiraveis.push({ nome: 'Cortina', obj: c.userData.folhas, cor: COR_CORTINA,
+    position: c.userData.folhas.getWorldPosition(new THREE.Vector3()) });
+  for (const a of aspiraveis) Object.assign(a, { escalaBase: 1, progresso: 0, removido: false });
   let abertura = 0;   // 0 = saída trancada · 1 = folhas abertas
   if (saida) animaveis.push((dt) => {
     if (!s.saidaAberta || abertura >= 1) return;
@@ -283,12 +310,22 @@ export function criarSala(cfg, luzes) {
   });
 
   const s = {
-    config: cfg, grupo: sala, colisores, registro, quadros, entrada, saida, tomadas,
+    config: cfg, grupo: sala, colisores, registro, quadros, entrada, saida, tomadas, interruptores, aspiraveis,
     saidaAberta: false,
     limites: { minX: -MEIA_L, maxX: MEIA_L, minZ: -MEIA_P, maxZ: MEIA_P },
     // as luzes do pool passam para as luminárias desta sala
     ativar() { luzes.instalar(arandelas, lustre); },
     abrirSaida() { s.saidaAberta = true; },
+    // k (0..1) do arrancar: o pano treme cada vez mais
+    sacudir(a, k) {
+      const w = k * 0.09 * Math.sin(performance.now() * 0.06);
+      a.obj.scale.set(1 + w, 1 - Math.abs(w), 1 + w);
+    },
+    arrancar(a) { a.removido = true; a.obj.visible = false; },
+    // devolve lençóis e cortinas (o salão é reaproveitado a cada partida)
+    restaurar() {
+      for (const a of aspiraveis) { Object.assign(a, { progresso: 0, removido: false }); a.obj.visible = true; a.obj.scale.set(1, 1, 1); }
+    },
     // empurra o ponto p (zelador de raio `raio`) para fora das paredes e da mobília
     colidir(p, raio) {
       const L = s.limites, m = raio + 0.08;
@@ -432,6 +469,43 @@ function criarPorta() {
   g.add(malha(new THREE.BoxGeometry(2 * L + 0.6, 0.22, 0.22), madeiraEscura, [0, H + 0.16, 0.1]));
   g.add(malha(new THREE.CylinderGeometry(0.95, 0.95, 0.18, 32, 1, false, Math.PI / 2, Math.PI), madeiraMedia,
     [0, H + 0.27, 0.08], [Math.PI / 2, 0, 0], [1, 1, 0.45])); // arco semicircular sobre a porta
+  return g;
+}
+
+// =================================================================== CORTINA
+// Janela ao luar com duas folhas de veludo na frente (userData.folhas = o que se arranca)
+function criarCortina() {
+  const g = new THREE.Group(); g.name = 'Cortina';
+  const W = 1.5, H = 2.2, Y = 2.5;
+  g.add(malha(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ color: 0x1b2a4a }), [0, Y, 0.06], [0, 0, 0], [1, 1, 1], false));
+  for (const [w, h, x, y] of [[W + 0.2, 0.12, 0, Y + H / 2], [W + 0.2, 0.12, 0, Y - H / 2], [0.12, H, -W / 2, Y], [0.12, H, W / 2, Y], [0.06, H, 0, Y], [W, 0.06, 0, Y + 0.25]])
+    g.add(malha(new THREE.BoxGeometry(w, h, 0.08), madeiraEscura, [x, y, 0.08]));
+  g.add(malha(new THREE.CylinderGeometry(0.025, 0.025, W + 0.7, 10), latao, [0, Y + H / 2 + 0.25, 0.22], [0, 0, Math.PI / 2]));
+  const folhas = new THREE.Group();
+  folhas.position.set(0, Y - 0.1, 0.2);
+  for (const s of [-1, 1]) {
+    const geo = new THREE.PlaneGeometry(W / 2 + 0.2, H + 0.6, 14, 1);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(pos.getX(i) * 18) * 0.04);   // pregas
+    geo.computeVertexNormals();
+    folhas.add(malha(geo, veludo, [s * (W / 4 + 0.05), 0, 0]));
+  }
+  g.add(folhas);
+  g.userData.folhas = folhas;
+  return g;
+}
+
+// =================================================================== INTERRUPTOR
+// Espelho com alavanca; userData.acionar() vira a alavanca para cima
+function criarInterruptor() {
+  const g = new THREE.Group(); g.name = 'Interruptor';
+  g.add(malha(new THREE.BoxGeometry(0.14, 0.22, 0.03), latao, [0, 1.35, 0.05], [0, 0, 0], [1, 1, 1], false));
+  const alavanca = new THREE.Group();
+  alavanca.position.set(0, 1.35, 0.07);
+  alavanca.add(malha(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 8), madeiraEscura, [0, 0.05, 0], [0, 0, 0], [1, 1, 1], false));
+  alavanca.rotation.x = 0.6;   // para baixo (fora do eixo da parede)
+  g.add(alavanca);
+  g.userData.acionar = () => { alavanca.rotation.x = -0.6; setTimeout(() => (alavanca.rotation.x = 0.6), 600); };
   return g;
 }
 
@@ -594,6 +668,12 @@ function criarMovelCoberto() {
   geo.computeVertexNormals();
   const lencol = malha(geo, new THREE.MeshStandardMaterial({ color: 0xb8b3a8, roughness: 1, side: THREE.DoubleSide }), [0, -0.2, 0]);
   g.add(lencol);
+  // a poltrona que o lençol esconde (aparece quando o aspirador o arranca)
+  const poltrona = criarPoltrona();
+  poltrona.scale.setScalar(0.85);
+  poltrona.rotation.y = Math.PI;
+  g.add(poltrona);
+  g.userData.lencol = lencol;
   return g;
 }
 

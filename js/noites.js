@@ -8,8 +8,9 @@
 // Monta a configuração de uma sala.
 //   quadros: paredes com quadro, na ordem (ex.: 'NLO'); tipos: um tipo de fantasma por quadro
 //   entrada/saida: parede da porta (a entrada fica à direita de quem olha a parede, a saída à esquerda);
-//   a tomada fica na parede da entrada, no canto oposto ao da porta
-function sala(nome, largura, profundidade, { quadros, tipos, mobilia = [], lustre = false, entrada = 'S', saida = 'N', chefe = false }) {
+//   a tomada fica na parede da entrada, no canto oposto ao da porta, e o interruptor ao lado da porta;
+//   cortinas: janelas com cortinas aspiráveis [{ parede, x }]
+function sala(nome, largura, profundidade, { quadros, tipos, mobilia = [], cortinas = [], lustre = false, entrada = 'S', saida = 'N', chefe = false }) {
   const comp = (p) => (p === 'N' || p === 'S' ? largura : profundidade);
   const q = [...quadros].map((parede, i) => ({ parede, x: 0, pintura: i % 4 }));
   const portas = { entrada: { parede: entrada, x: comp(entrada) / 2 - 2.2 } };
@@ -18,6 +19,8 @@ function sala(nome, largura, profundidade, { quadros, tipos, mobilia = [], lustr
     nome, largura, profundidade, lustre, chefe, teias: true, tapete: chefe,
     fantasmas: tipos, portas, mobilia,
     tomadas: [{ parede: entrada, x: -(comp(entrada) / 2 - 1.0) }],
+    interruptores: [{ parede: entrada, x: comp(entrada) / 2 - 4.0 }],
+    cortinas,
     quadros: q,
     arandelas: q.flatMap(({ parede }) => [-2.1, 2.1].map((x) => ({ parede, x }))),   // duas ao lado de cada quadro
   };
@@ -30,6 +33,7 @@ export const NOITE = [
       sala('Vestíbulo', 14, 12, {
         quadros: 'NL', tipos: ['cacador', 'cacador'],
         mobilia: [{ tipo: 'aparador', x: -5.5, z: -4 }, { tipo: 'coberto', x: 4, z: 3.2, rot: 0.4 }],
+        cortinas: [{ parede: 'O', x: 0 }],
       }),
       sala('Sala de leitura', 16, 12, {
         quadros: 'NO', tipos: ['cacador', 'timido'], saida: 'L',
@@ -39,6 +43,7 @@ export const NOITE = [
           { tipo: 'mesaCha', x: -2.8, z: 3.8 },
           { tipo: 'coberto', x: 3, z: -2.5, rot: -0.3 },
         ],
+        cortinas: [{ parede: 'L', x: -0.5 }],
       }),
       sala('Biblioteca', 18, 14, {
         quadros: 'NLO', tipos: ['timido', 'timido', 'cacador'], lustre: true,
@@ -47,6 +52,7 @@ export const NOITE = [
           { tipo: 'estante', x: 0.5, z: 6.72, rot: Math.PI },
           { tipo: 'coluna', x: -4.5, z: -2.5 }, { tipo: 'coluna', x: 4.5, z: -2.5 },
           { tipo: 'sofa', x: 0, z: 2.5, rot: Math.PI },
+          { tipo: 'coberto', x: 5.5, z: 3.5, rot: 1 },
         ],
       }),
     ],
@@ -57,10 +63,12 @@ export const NOITE = [
       sala('Galeria das sombras', 20, 12, {
         quadros: 'NS', tipos: ['sombra', 'cacador'],
         mobilia: [{ tipo: 'coluna', x: -5, z: 0 }, { tipo: 'coluna', x: 5, z: 0 }, { tipo: 'coberto', x: 0, z: 0, escala: 1.2 }],
+        cortinas: [{ parede: 'L', x: 0 }, { parede: 'O', x: 0 }],
       }),
       sala('Corredor dos retratos', 22, 12, {
         quadros: 'NSL', tipos: ['sombra', 'sombra', 'timido'], saida: 'L',
-        mobilia: [{ tipo: 'aparador', x: -3, z: 0 }, { tipo: 'aparador', x: 3, z: 0 }],
+        mobilia: [{ tipo: 'aparador', x: -3, z: 0 }, { tipo: 'aparador', x: 3, z: 0 }, { tipo: 'coberto', x: -7, z: -2 }],
+        cortinas: [{ parede: 'O', x: 0 }],
       }),
       sala('Sala de música', 16, 16, {
         quadros: 'NLSO', tipos: ['sombra', 'timido', 'cacador', 'cacador'], lustre: true,
@@ -69,6 +77,7 @@ export const NOITE = [
           { tipo: 'sofa', x: -3, z: 3.5, rot: Math.PI },
           { tipo: 'poltrona', x: 3, z: 3.4, rot: Math.PI + 0.5 },
           { tipo: 'coberto', x: -4.5, z: -4, rot: 0.8 },
+          { tipo: 'coberto', x: 4, z: -1, rot: -0.6 },
         ],
       }),
     ],
@@ -79,6 +88,7 @@ export const NOITE = [
       sala('Quarto de hóspedes', 14, 14, {
         quadros: 'NL', tipos: ['blindado', 'cacador'],
         mobilia: [{ tipo: 'coberto', x: -3.5, z: -3, escala: 1.3 }, { tipo: 'poltrona', x: 3.5, z: 3, rot: Math.PI + 0.6 }],
+        cortinas: [{ parede: 'O', x: -2 }, { parede: 'O', x: 2.5 }],
       }),
       sala('Quarto da condessa', 16, 14, {
         quadros: 'NLO', tipos: ['blindado', 'sombra', 'timido'], saida: 'L',
@@ -87,10 +97,12 @@ export const NOITE = [
           { tipo: 'aparador', x: -6.5, z: -4 },
           { tipo: 'estante', x: 2, z: 6.72, rot: Math.PI },
         ],
+        cortinas: [{ parede: 'S', x: 1.5 }],
       }),
       sala('Capela', 18, 16, {
         quadros: 'NLSO', tipos: ['blindado', 'blindado', 'sombra', 'timido'], lustre: true,
-        mobilia: [[-4.5, -4], [4.5, -4], [-4.5, 3.5], [4.5, 3.5]].map(([x, z]) => ({ tipo: 'coluna', x, z })),
+        mobilia: [...[[-4.5, -4], [4.5, -4], [-4.5, 3.5], [4.5, 3.5]].map(([x, z]) => ({ tipo: 'coluna', x, z })),
+          { tipo: 'coberto', x: 0, z: 4.5, escala: 1.2 }],
       }),
     ],
   },

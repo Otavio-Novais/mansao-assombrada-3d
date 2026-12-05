@@ -166,6 +166,7 @@ export class Som {
   puxaoCerto() { this.#tom(880, 0.12, { tipo: 'sine', vol: 0.13, ate: 1320 }); }
   esquiva()  { this.#tom(380, 0.16, { vol: 0.12, ate: 900 }); }
   rugido()   { this.#tom(110, 1.3, { tipo: 'sawtooth', vol: 0.26, ate: 42, vibrato: 14 }); this.#tom(70, 1.1, { tipo: 'square', vol: 0.12, ate: 35, atraso: 0.05 }); }
+  apagarVela() { this.#tom(420, 0.35, { tipo: 'triangle', vol: 0.1, ate: 140 }); }
   carga()    { this.#tom(180, 0.9, { tipo: 'sawtooth', vol: 0.12, ate: 520 }); }
   tique()    { this.#tom(1000, 0.05, { tipo: 'square', vol: 0.06 }); }
   vitoria()  { this.#sequencia([523, 659, 784, 1047, 1319, 1568], 0.11, { tipo: 'triangle', vol: 0.22 }); }

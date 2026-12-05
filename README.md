@@ -140,6 +140,12 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Bateria da lanterna (Noite):** no lugar do cronômetro, a lanterna gasta **4 de carga por segundo** acesa (de 100). **L** (ou **Y** no controle; remapeável em Controles) liga e desliga a lanterna em qualquer modo — desligada, ela não atordoa. Cada gema recarrega **+15**, e cada sala tem uma **tomada** na parede da entrada: parado em frente a ela, o zelador recarrega 20 por segundo (o indicador da tomada fica verde). Sem bateria, a lanterna fica **fraca**: 30 % da intensidade e cone de **18°**, na luz e no teste de captura ao mesmo tempo (`Jogo#aplicarCone` continua sendo o único lugar que muda o cone). A carga aparece no **anel de contas do bocal** (verde, amarelo, vermelho) e na barra BATERIA do HUD.
 
+**Cenário interativo:**
+
+- **Lençóis e cortinas aspiráveis:** com a lanterna acesa sobre um móvel coberto ou uma cortina, segurar o aspirador por **1 s** (sem fantasma no bocal) arranca o pano — o lençol revela a poltrona, a cortina revela a janela ao luar. Pode cair uma **gema** (35 %) ou, na Noite, uma **moeda** (50 %), usada na Oficina.
+- **Fantasmas apagam velas:** um fantasma a menos de 1,5 m (no plano) de uma arandela a apaga. O **interruptor** ao lado da porta de entrada (e da porta do salão) religa o lustre e as arandelas — menos nas fases B e C do Chefe, que cortou a energia.
+- **Escuro:** sem o lustre aceso e sem arandela acesa a 5 m, o fantasma persegue **25 % mais rápido**.
+
 **Partida:** cada quadro brilha e libera seu fantasma (Norte em 1 s, Leste em 3,5 s, Sul em 6 s, Oeste em 8,5 s). Os fantasmas perseguem o zelador e descem até a altura dele ao se aproximar. Depois da 4ª captura, o **Fantasma Chefe** sobe do tapete central.
 
 **Captura vetorial**, calculada no plano XZ a cada quadro:

@@ -9,6 +9,9 @@ const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
 const _bocal = new THREE.Vector3();
 const GEO_GEMA = new THREE.OctahedronGeometry(0.17);
+const GEO_MOEDA = new THREE.CylinderGeometry(0.15, 0.15, 0.035, 20).rotateX(Math.PI / 2);   // em pé, girando
+const COR_GEMA_LENCOL = new THREE.Color(0xffffff), COR_MOEDA = new THREE.Color(0xffc83a);
+const _vela = new THREE.Vector3();
 const COR_PUXAO_CERTO = new THREE.Color(0x7cff9e);
 const sortear = ([a, b]) => a + Math.random() * (b - a);
 const _quat = new THREE.Quaternion();
@@ -207,6 +210,8 @@ export class Jogo {
     for (const gm of this.gemas) this.scene.remove(gm.malha);
     this.gemas = [];
     this.particulas.limpar();
+    sala.restaurar();
+    this.esperaInterruptor = 0;
   }
 
   // Escurece a tela, troca de sala no meio e clareia de novo (o jogo fica parado)
@@ -378,6 +383,8 @@ export class Jogo {
     this.pontos = 0;
     this.capturas = 0;
     this.gemasColetadas = 0;
+    this.moedas = 0;                  // moedas desta partida (achadas sob lençóis e cortinas, na Noite)
+    this.avisouVela = false;
     this.perfeitas = 0;
     this.desvios = 0;
     this.fps = { soma: 0, n: 0, min: Infinity };   // desempenho da partida (amostras de 0,5 s)                 // investidas do Chefe terminadas com uma esquiva no meio
@@ -484,6 +491,7 @@ export class Jogo {
     if (this.relogio >= this.chefeEm) { this.chefeEm = Infinity; this.#despertarChefe(); }
 
     this.#piscarArandelas();
+    this.#atualizarCenario(dt, entrada);
     // Noite: com a porta de saída aberta, chegar perto dela leva à próxima sala
     const porta = this.sala.saida;
     if (this.noite && this.sala.saidaAberta && this.zelador.position.distanceTo(porta.pos) < R.DIST_PORTA)
@@ -910,7 +918,7 @@ export class Jogo {
           break;
         }
         // persegue o zelador (−u) com uma leve ondulação lateral
-        const v = f.chefe ? R.VEL_CHEFE : R.VEL_FANTASMA, lat = Math.sin(t * 1.7 + f.semente * 3) * 0.45;
+        const v = (f.chefe ? R.VEL_CHEFE : R.VEL_FANTASMA) * (this.#noEscuro(f) ? R.FATOR_ESCURO : 1), lat = Math.sin(t * 1.7 + f.semente * 3) * 0.45;
         f.position.x += (-ux - uz * lat) * v * dt;
         f.position.z += (-uz + ux * lat) * v * dt;
         if (f.chefe) {
@@ -962,15 +970,74 @@ export class Jogo {
   }
 
   // ------------------------------------------------------------ gemas (coleta)
-  #criarGema(f) {
-    const malha = new THREE.Mesh(GEO_GEMA, new THREE.MeshStandardMaterial({
-      color: f.cor, emissive: f.cor, emissiveIntensity: 1.1, metalness: 0.3, roughness: 0.15,
+  // gema (ou moeda) que cai de onde estava o fantasma / lençol e fica girando no chão
+  #criarGema(f, moeda = false) {
+    const cor = moeda ? COR_MOEDA : f.cor;
+    const malha = new THREE.Mesh(moeda ? GEO_MOEDA : GEO_GEMA, new THREE.MeshStandardMaterial({
+      color: cor, emissive: cor, emissiveIntensity: moeda ? 0.6 : 1.1, metalness: moeda ? 0.9 : 0.3, roughness: 0.15,
     }));
-    malha.name = 'Gema';
+    malha.name = moeda ? 'Moeda' : 'Gema';
     malha.position.copy(f.position);
     malha.castShadow = true;
     this.scene.add(malha);
-    this.gemas.push({ malha, t: 0, y0: f.position.y, cor: f.cor });
+    this.gemas.push({ malha, t: 0, y0: f.position.y, cor, moeda });
+  }
+
+  // ------------------------------------------------------------ cenário interativo
+  #atualizarCenario(dt, e) {
+    const z = this.zelador, sala = this.sala;
+    // lençóis e cortinas: aspirados na luz da lanterna por TEMPO_LENCOL s, saem (sem fantasma no aspirador)
+    const sugando = e.succao && this.lanternaAcesa && !this.alvo;
+    for (const a of sala.aspiraveis) {
+      if (a.removido) continue;
+      const mira = analisarMira(z.position.x, z.position.z, z.rotation.y, a.position.x, a.position.z);
+      if (sugando && mira.dentro) { a.progresso += dt; this.particulas.emitir(a, dt, 60); }
+      else a.progresso = Math.max(0, a.progresso - dt * 2);
+      sala.sacudir(a, a.progresso / R.TEMPO_LENCOL);
+      if (a.progresso >= R.TEMPO_LENCOL) {
+        sala.arrancar(a);
+        this.som.captura();
+        const r = Math.random();
+        if (r < R.CHANCE_GEMA_LENCOL) this.#criarGema({ position: a.position, cor: COR_GEMA_LENCOL });
+        else if (this.noite && r < R.CHANCE_GEMA_LENCOL + R.CHANCE_MOEDA_LENCOL) this.#criarGema({ position: a.position }, true);
+        this.hud.mensagem(`${a.nome} arrancado!`, 1.2);
+      }
+    }
+
+    // fantasmas apagam as arandelas por onde passam (o Chefe já cuida das luzes nas fases B e C)
+    for (const f of this.todos) {
+      if (!ATIVOS.has(f.jg.estado) || f.chefe) continue;
+      for (const l of this.luzes.velas) {
+        if (!l.usada || !l.ligada) continue;
+        l.luz.getWorldPosition(_vela);
+        if (Math.hypot(_vela.x - f.position.x, _vela.z - f.position.z) < R.DIST_APAGAR_VELA) {
+          l.ligada = false;
+          this.som.apagarVela();
+          if (!this.avisouVela) { this.avisouVela = true; this.hud.mensagem('Um fantasma apagou uma vela! Use o interruptor', 2.2); }
+        }
+      }
+    }
+
+    // interruptores: encostar religa o lustre e as arandelas (se houver algo apagado)
+    this.esperaInterruptor = Math.max(0, this.esperaInterruptor - dt);
+    const apagadas = [this.luzes.lustre, ...this.luzes.velas].some((l) => l.usada && !l.ligada);
+    for (const i of sala.interruptores) {
+      if (this.esperaInterruptor > 0 || !apagadas || z.position.distanceTo(i.pos) > R.DIST_INTERRUPTOR) continue;
+      this.esperaInterruptor = 1.5;
+      if (this.luzesApagadas) { this.hud.mensagem('O Chefe cortou a energia!', 1.6, 'chefe'); continue; }
+      i.obj.userData.acionar();
+      this.#restaurarLuzes();
+      this.som.tique();
+      this.hud.mensagem('Luzes religadas', 1.2);
+    }
+  }
+
+  // Escuro: lustre apagado (ou ausente) e nenhuma arandela acesa a RAIO_ESCURO do fantasma
+  #noEscuro(f) {
+    const L = this.luzes.lustre;
+    if (L.usada && L.nivel > 0.5) return false;
+    return !this.luzes.velas.some((l) => l.nivel > 0.5
+      && l.luz.getWorldPosition(_vela) && Math.hypot(_vela.x - f.position.x, _vela.z - f.position.z) < R.RAIO_ESCURO);
   }
 
   #atualizarGemas(dt, t, coletar) {
@@ -985,6 +1052,12 @@ export class Jogo {
         this.scene.remove(m);
         m.material.dispose();
         this.gemas.splice(i, 1);
+        if (gm.moeda) {
+          this.moedas++;
+          this.som.gema();
+          this.hud.mensagem(`Moeda! (${this.moedas} nesta noite)`, 1.4, 'pontos');
+          continue;
+        }
         this.gemasColetadas++;
         this.pontos += R.PONTOS_GEMA;
         this.vida = Math.min(R.VIDA_MAX, this.vida + R.CURA_GEMA);
