@@ -4,6 +4,10 @@
 // ============================================================================
 
 export const REGRAS = {
+  // modo desenvolvedor: teclas e painéis técnicos da apresentação da disciplina
+  // (a URL ?dev=1 ou ?dev=0 tem prioridade sobre este valor)
+  MODO_DEV: true,
+
   // partida
   TEMPO_PARTIDA: 60,          // s
   VIDA_MAX: 100,              // HP do zelador

@@ -56,7 +56,9 @@ Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
 
 **Acessibilidade de cor:** cada fantasma tem uma forma própria — círculo (Norte), triângulo (Leste), quadrado (Sul), losango (Oeste) e estrela (Chefe) — num ícone sobre a cabeça e na lista "Fantasmas" do HUD.
 
-**Inspeção técnica (entregas anteriores)**
+**Modo desenvolvedor:** `MODO_DEV` em `js/regras.js` (ligado nesta branch até o fim da disciplina). A URL tem prioridade: `?dev=1` liga e `?dev=0` desliga. Desligado, as teclas técnicas abaixo (P, O, M, 1–5, H, U, R, X, I) e as do Sandbox (J, F) ficam inativas e os painéis técnicos somem.
+
+**Inspeção técnica (entregas anteriores, só no modo desenvolvedor)**
 
 | Tecla | Ação |
 |---|---|

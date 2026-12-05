@@ -13,6 +13,13 @@ import { Hud } from './Hud.js';
 import { Som } from './Som.js';
 import { Entrada, NOMES_ACOES, nomeTecla } from './Entrada.js';
 import { carregarOpcoes, salvarOpcoes } from './opcoes.js';
+import { REGRAS } from './regras.js';
+
+// ------------------------------------------------------- modo desenvolvedor
+// Ligado: todas as teclas e painéis técnicos da apresentação. Desligado: só o jogo.
+const paramDev = new URLSearchParams(location.search).get('dev');
+const MODO_DEV = paramDev === '1' ? true : paramDev === '0' ? false : REGRAS.MODO_DEV;
+document.body.classList.toggle('sem-dev', !MODO_DEV);
 import { matrizPerspectiva, matrizOrtografica, alturaNaTela } from './projecao.js';
 
 // ------------------------------------------------------------- renderizador
@@ -371,15 +378,17 @@ addEventListener('keydown', (e) => {
   if (e.code === 'Enter' && (jogo.jogando || TELAS_COM_ENTER.has(jogo.hud.telaAtual))) { jogo.acaoPrincipal(); travarMouse(); }
   // Sandbox: B entra (do menu, da pausa ou do fim); J chama o Chefe; F congela os fantasmas
   if (e.code === 'KeyB' && !jogo.jogando) { jogo.iniciarSandbox(); travarMouse(); }
-  if (e.code === 'KeyJ') jogo.despertarChefeAgora();
-  if (e.code === 'KeyF') jogo.alternarCongelar();
   if (e.code === 'Backspace') { e.preventDefault(); voltarTela(); }
   // (o Esc que solta a trava do mouse já pausou via pointerlockchange: não despausar em seguida)
   if (e.code === 'Escape' && !(jogo.estado === 'pausa' && performance.now() - jogo.pausadoEm < 400)) jogo.alternarPausa();
-  if (e.code === 'KeyM') alternarMatrizes();
   if (e.code === 'KeyN') jogo.hud.mensagem(som.alternarMudo() ? 'Som desligado' : 'Som ligado', 1);
-  if (e.code === 'KeyI') document.body.classList.toggle('sem-paineis');
   if (e.code === 'KeyC') definirModo(MODOS[(MODOS.indexOf(modo) + 1) % MODOS.length]);
+
+  if (!MODO_DEV) return;   // daqui para baixo: teclas técnicas, só no modo desenvolvedor
+  if (e.code === 'KeyJ') jogo.despertarChefeAgora();
+  if (e.code === 'KeyF') jogo.alternarCongelar();
+  if (e.code === 'KeyM') alternarMatrizes();
+  if (e.code === 'KeyI') document.body.classList.toggle('sem-paineis');
   const grupo = GRUPOS_LUZ.find((g) => g.tecla === e.code);
   if (grupo) alternarLuz(grupo);
   if (e.code === 'KeyP') alternarFov();
