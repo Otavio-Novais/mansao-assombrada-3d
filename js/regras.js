@@ -153,10 +153,12 @@ export const TIPOS = {
     fatorFuga: 1.3,           // × VEL_FANTASMA afastando-se quando está no cone sem estar atordoado
     tempoAtordoar: 0.5,       // s
   },
-  blindado: {                                                        // só atordoa com a luz pelas costas
+  blindado: {                                                        // escudo na frente: luz por trás, ou superaquecer o escudo
     nome: 'Blindado', cor: 0xffa04d, forma: 'quadrado',
     limiarCostas: 0.3,        // frente do fantasma · frente do zelador acima disso = luz por trás
-    velGiro: 1.4,             // rad/s com que ele se vira para o zelador
+    velGiro: 0.9,             // rad/s com que ele se vira para o zelador
+    tempoEscudo: 2.0,         // s de luz de frente para o escudo superaquecer e cair
+    escudoCaido: 4.0,         // s sem escudo (atordoa de qualquer lado)
   },
   sombra: {                                                          // quase invisível fora da luz
     nome: 'Sombra', cor: 0xc47bff, forma: 'losango',

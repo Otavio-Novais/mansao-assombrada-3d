@@ -352,8 +352,9 @@ export class Jogo {
     const g = f.jg;
     Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm,
       puxando: false, trocaPuxao: 0, reacao: 0, tensao: 0, certo: false, errou: false,
-      manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false, naLuz: false, vis: 1, yaw: 0 });
+      manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false, naLuz: false, vis: 1, yaw: 0, calor: 0, semEscudo: 0 });
     f.definirVisibilidade(1);
+    f.aquecerEscudo(0);
     g.seta.visible = false;
     g.hpMax = g.hp;
     if (f.chefe) {
@@ -392,6 +393,8 @@ export class Jogo {
     this.gemasColetadas = 0;
     this.moedas = 0;                  // moedas desta partida (achadas sob lençóis e cortinas, na Noite)
     this.avisouVela = false;
+    this.avisouBlindado = false;      // dica do escudo (1ª luz de frente) e aviso de escudo caído
+    this.avisouEscudo = false;
     this.perfeitas = 0;
     this.desvios = 0;
     this.fps = { soma: 0, n: 0, min: Infinity };   // desempenho da partida (amostras de 0,5 s)                 // investidas do Chefe terminadas com uma esquiva no meio
@@ -792,9 +795,24 @@ export class Jogo {
     // logo depois de trocar de fase o Chefe fica imune à luz
     const luzNoAlvo = z.spot.visible && this.lanternaAcesa && mira.dentro && g.estado !== 'investida' && !(f.chefe && g.invulFase > 0);
     g.naLuz = luzNoAlvo;
-    // Blindado: só a luz pelas costas atordoa (frente dele · frente do zelador > limiar)
-    const porTras = f.tipo !== 'blindado'
-      || Math.sin(g.yaw) * Math.sin(z.rotation.y) + Math.cos(g.yaw) * Math.cos(z.rotation.y) > tipo.limiarCostas;
+    // Blindado: a luz atordoa pelas costas (frente dele · frente do zelador > limiar) ou com o
+    // escudo caído; de frente, a luz esquenta o escudo até ele cair por `escudoCaido` s
+    let porTras = true;
+    if (f.tipo === 'blindado') {
+      const costas = Math.sin(g.yaw) * Math.sin(z.rotation.y) + Math.cos(g.yaw) * Math.cos(z.rotation.y) > tipo.limiarCostas;
+      g.semEscudo = Math.max(0, g.semEscudo - dt);
+      if (g.semEscudo <= 0 && luzNoAlvo && !costas) {
+        g.calor += dt;
+        if (!this.avisouBlindado) { this.avisouBlindado = true; this.hud.mensagem('Blindado: a luz de frente esquenta o escudo — ou pegue-o por trás', 2.6); }
+        if (g.calor >= tipo.tempoEscudo) {
+          g.calor = 0; g.semEscudo = tipo.escudoCaido;
+          this.som.escudoCaiu();
+          if (!this.avisouEscudo) { this.avisouEscudo = true; this.hud.mensagem('Escudo derrubado! Agora ele atordoa de qualquer lado', 2.2, 'pontos'); }
+        }
+      } else g.calor = Math.max(0, g.calor - dt);
+      porTras = costas || g.semEscudo > 0;
+      f.aquecerEscudo(g.semEscudo > 0 ? -1 : g.calor / tipo.tempoEscudo, t);
+    }
     const naLuz = luzNoAlvo && porTras;
     g.exposicao = naLuz ? g.exposicao + dt : Math.max(0, g.exposicao - dt * 2);
     if (g.exposicao >= (tipo.tempoAtordoar ?? R.TEMPO_PARA_ATORDOAR)) {

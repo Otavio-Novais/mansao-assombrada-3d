@@ -8,6 +8,8 @@ import { desenharForma } from './icones.js';
 import { TIPOS } from './regras.js';
 import { texturaEctoplasma, porMetro, uvEmMetros } from './texturas.js';
 
+const BRANCO_QUENTE = new THREE.Color(0xfff2c0);   // cor do escudo superaquecido
+
 // Uma única imagem em tons de cinza para todos os fantasmas: o material a
 // multiplica pela cor de cada um (map) e a usa para modular o brilho (emissiveMap).
 const ECTO = porMetro(texturaEctoplasma(), 0.4);   // 1 ladrilho = 40 cm
@@ -178,6 +180,7 @@ export class Fantasma extends THREE.Group {
         new THREE.MeshStandardMaterial({ color: this.cor, emissive: this.cor, emissiveIntensity: 1.5, metalness: 0.6,
           roughness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false }), [0, 0.05, 0]);
       this.escudo.name = 'Escudo';
+      this.escudoAtivo = true;   // false enquanto o escudo está caído (superaquecido)
       this.add(this.escudo);
     }
     // Sombra: todos os materiais transparentes desde a criação (trocar `transparent`
@@ -215,7 +218,19 @@ export class Fantasma extends THREE.Group {
     for (const m of this.tingidos.emissivo) m.emissive.copy(this.cor);
     if (this.luz) this.luz.color.copy(this.cor);
     this.icone.material.map = texturaIcone(forma);
-    if (this.escudo) this.escudo.visible = this.corpoVisivel && tipo === 'blindado';
+    this.aquecerEscudo(0);
+  }
+
+  // Escudo do Blindado: k (0..1) = quanto já esquentou sob a luz de frente (brilha, clareia
+  // e treme); k < 0 = caído. Só muda cor, intensidade e visibilidade (nunca o material).
+  aquecerEscudo(k, t = 0) {
+    if (!this.escudo) return;
+    this.escudoAtivo = k >= 0;
+    this.escudo.visible = this.corpoVisivel && this.tipo === 'blindado' && this.escudoAtivo;
+    const m = this.escudo.material, q = Math.max(0, k);
+    m.color.lerpColors(this.cor, BRANCO_QUENTE, q * 0.7);
+    m.emissive.copy(m.color);
+    m.emissiveIntensity = 1.5 + q * 2.5 * (1 + 0.35 * q * Math.sin(t * 40));
   }
 
   // v (0..1) multiplica a opacidade de todas as malhas (a casca é tratada em atualizar)
@@ -228,7 +243,7 @@ export class Fantasma extends THREE.Group {
   // A PointLight continua na cena (ver comentário no construtor).
   mostrarCorpo(v) {
     this.corpoVisivel = v;
-    for (const c of this.children) if (c !== this.luz && c.type !== 'AxesHelper') c.visible = v && (c !== this.escudo || this.tipo === 'blindado');
+    for (const c of this.children) if (c !== this.luz && c.type !== 'AxesHelper') c.visible = v && (c !== this.escudo || (this.tipo === 'blindado' && this.escudoAtivo));
   }
 
   atualizar(dt, t) {

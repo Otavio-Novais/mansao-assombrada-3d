@@ -170,7 +170,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 | Caçador | Norte | verde, círculo | persegue e ataca |
 | Tímido | Leste | azul, triângulo | **foge da luz** (afasta-se a 1,3 × a velocidade normal quando está no cone sem estar atordoado) e leva 0,5 s para atordoar: encurrale-o num canto |
 | Sombra | Sul | roxo, losango | fora do cone fica com **8 % da opacidade** (luz e ícone também); só o sussurro e um fio de partículas, a menos de 6 m, o denunciam |
-| Blindado | Oeste | laranja, quadrado | escudo brilhante na frente; vira-se devagar para o zelador e **só atordoa com a luz pelas costas** (`frente do fantasma · frente do zelador > 0,3`); aspirar depois de atordoado não exige as costas |
+| Blindado | Oeste | laranja, quadrado | escudo brilhante na frente; vira-se devagar para o zelador (0,9 rad/s). A luz **pelas costas** (`frente do fantasma · frente do zelador > 0,3`) atordoa normalmente; **de frente**, ela esquenta o escudo (que clareia, brilha e treme) e, depois de **2 s**, o escudo **cai por 4 s** — nesse tempo ele atordoa de qualquer lado. Aspirar depois de atordoado não exige as costas |
 
 **Chefe em três fases** (pelo HP, de 2,0): **A** como antes; abaixo de **1,4** começa a **B** — ele apaga o lustre e as arandelas passam a piscar devagar (2,5 Hz, ou 1 Hz com "Reduzir piscadas"); abaixo de **0,7** começa a **C** — ele mergulha num quadro e sai por outro, sorteado, a cada 4–6 s (o quadro de saída brilha 1 s antes). Cada troca de fase traz um rugido, tremor de câmera e 1,5 s em que ele não pode ser atordoado nem aspirado; a regeneração não o devolve à fase anterior. As luzes voltam quando ele é capturado ou a partida acaba.
 
