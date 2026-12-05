@@ -585,7 +585,7 @@ function quadro(agora) {
   if (mov.lengthSq() > 0) mov.normalize();
 
   // regras do jogo: movimento, fantasmas, captura, dano, pontuação, fim de partida
-  jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || ent.succao, esquivar: ent.esquivar });
+  jogo.atualizar(dt, tempo, { dir: mov, succao: mouseSucao || ent.succao, esquivar: ent.esquivar, lanterna: ent.lanterna });
 
   if (!jogo.parado) {
     zelador.atualizar(dt, tempo);

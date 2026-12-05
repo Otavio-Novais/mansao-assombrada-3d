@@ -144,6 +144,7 @@ export class Jogo {
     this.modo = 'noite';
     this.#resetar();
     this.noite = { i: 0, rotulo: '' };
+    this.#aplicarCone();              // a bateria passa a valer
     this.#irParaSala(0);
     this.estado = 'jogando';
     this.hud.esconderTela();
@@ -370,6 +371,10 @@ export class Jogo {
     this.relogio = 0;                 // s desde o início da partida
     this.vida = R.VIDA_MAX;
     this.vidaPerdida = 0;             // soma do dano levado (as curas não descontam; usado na nota)
+    this.bateriaMax = R.BATERIA_MAX;
+    this.bateria = this.bateriaMax;   // carga da lanterna (só gasta na Noite)
+    this.lanternaAcesa = true;
+    this.carregando = false;          // parado junto a uma tomada
     this.pontos = 0;
     this.capturas = 0;
     this.gemasColetadas = 0;
@@ -391,6 +396,7 @@ export class Jogo {
     this.puxao.set(0, 0, 0);
 
     this.#aplicarCone();
+    z.mostrarBateria(null);
     z.succao = false;
     this.malhasZelador.forEach((m) => (m.visible = true));
     z.contorno.visible = false;
@@ -466,6 +472,8 @@ export class Jogo {
 
     this.#moverZelador(dt, entrada);
     this.zelador.succao = entrada.succao;
+    if (entrada.lanterna) this.alternarLanterna();
+    this.#atualizarBateria(dt);
 
     // fantasmas
     this.alvo = null;
@@ -485,6 +493,7 @@ export class Jogo {
     this.som.aspirador(entrada.succao, !!this.alvo);
 
     this.zelador.mostrarVida(this.vida / R.VIDA_MAX);
+    this.zelador.mostrarBateria(this.noite ? this.bateria / this.bateriaMax : null);
     this.tutorial?.atualizar(dt);
 
     // invulnerabilidade: o zelador pisca 8 vezes por segundo ou, com "Reduzir piscadas",
@@ -510,10 +519,38 @@ export class Jogo {
   // ------------------------------------------------------------ zelador
   // Único lugar que decide o ângulo do cone da lanterna: muda a SpotLight (o que se vê)
   // e o teste de captura (regras.js) sempre juntos.
+  // Também decide a intensidade: lanterna desligada = 0; sem bateria (Noite) = fraca e a 18°.
   #aplicarCone() {
-    const angulo = this.opcoes.assistido ? R.ANGULO_ASSISTIDO : R.ANGULO_CONE;
+    this.luzFraca = !!this.noite && this.bateria <= 0;
+    const angulo = this.luzFraca ? R.ANGULO_FRACO : this.opcoes.assistido ? R.ANGULO_ASSISTIDO : R.ANGULO_CONE;
     definirAnguloCone(angulo);
-    this.zelador.ajustarCone(angulo);
+    this.zelador.ajustarCone(angulo, !this.lanternaAcesa ? 0 : this.luzFraca ? R.FATOR_LUZ_FRACA : 1);
+    this.zelador.lanternaAcesa = this.lanternaAcesa;
+  }
+
+  alternarLanterna() {
+    this.lanternaAcesa = !this.lanternaAcesa;
+    this.som.tique();
+    this.#aplicarCone();
+  }
+
+  // Noite: a lanterna acesa gasta bateria; parado numa tomada, recarrega
+  #atualizarBateria(dt) {
+    const z = this.zelador;
+    this.carregando = false;
+    for (const t of this.sala.tomadas) {
+      const perto = z.position.distanceTo(t.pos) < R.DIST_TOMADA && z.velocidade < R.VEL_PARADO;
+      t.indicador.color.setHex(perto ? 0x7cff9e : 0x5a1010);
+      this.carregando ||= perto;
+    }
+    if (!this.noite) return;
+    if (this.lanternaAcesa) this.bateria -= R.GASTO_LANTERNA * dt;
+    if (this.carregando) this.bateria += R.RECARGA_TOMADA * dt;
+    this.bateria = clamp(this.bateria, 0, this.bateriaMax);
+    if ((this.bateria <= 0) !== this.luzFraca) {
+      this.#aplicarCone();
+      if (this.luzFraca) this.hud.mensagem('Bateria esgotada! Procure uma tomada ou gemas', 2.2, 'chefe');
+    }
   }
 
   #moverZelador(dt, e) {
@@ -736,7 +773,7 @@ export class Jogo {
     }
     const mira = analisarMira(z.position.x, z.position.z, z.rotation.y, f.position.x, f.position.z);
     // logo depois de trocar de fase o Chefe fica imune à luz
-    const luzNoAlvo = z.spot.visible && mira.dentro && g.estado !== 'investida' && !(f.chefe && g.invulFase > 0);
+    const luzNoAlvo = z.spot.visible && this.lanternaAcesa && mira.dentro && g.estado !== 'investida' && !(f.chefe && g.invulFase > 0);
     g.naLuz = luzNoAlvo;
     // Blindado: só a luz pelas costas atordoa (frente dele · frente do zelador > limiar)
     const porTras = f.tipo !== 'blindado'
@@ -951,8 +988,9 @@ export class Jogo {
         this.gemasColetadas++;
         this.pontos += R.PONTOS_GEMA;
         this.vida = Math.min(R.VIDA_MAX, this.vida + R.CURA_GEMA);
+        if (this.noite) this.bateria = Math.min(this.bateriaMax, this.bateria + R.RECARGA_GEMA);
         this.som.gema();
-        this.hud.mensagem(`Gema! +${R.PONTOS_GEMA} pontos · +${R.CURA_GEMA} vida`, 1.4, 'pontos');
+        this.hud.mensagem(`Gema! +${R.PONTOS_GEMA} pontos · +${R.CURA_GEMA} vida${this.noite ? ` · +${R.RECARGA_GEMA} bateria` : ''}`, 1.4, 'pontos');
       }
     }
   }

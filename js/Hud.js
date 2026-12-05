@@ -78,6 +78,12 @@ export class Hud {
     this.#definir('hud-vida', 'width', (v * 100).toFixed(1) + '%');
     this.#definir('hud-vida', 'class', v > R.LIMIAR_VIDA_MEDIA ? 'ok' : v > R.LIMIAR_VIDA_CRITICA ? 'medio' : 'critico');
     this.#definir('hud-vida-txt', 'text', `${Math.ceil(j.vida)} / ${R.VIDA_MAX}`);
+    // bateria da lanterna (só na Noite)
+    const b = j.bateria / j.bateriaMax;
+    this.#definir('hud-bateria-caixa', 'class', j.noite ? '' : 'oculto');
+    this.#definir('hud-bateria', 'width', (b * 100).toFixed(1) + '%');
+    this.#definir('hud-bateria', 'class', b > R.LIMIAR_BATERIA_BAIXA ? 'ok' : 'critico');
+    this.#definir('hud-bateria-txt', 'text', !j.lanternaAcesa ? 'desligada [L]' : b > 0 ? `${Math.ceil(j.bateria)}` : 'fraca');
 
     // ícones: um por fantasma (aceso = capturado) + Chefe
     const icones = j.todos.map((f) => {
@@ -207,7 +213,7 @@ export class Hud {
         <table class="placar controles">${linhas}</table>
         ${d.erro ? `<p class="sub erro">${d.erro}</p>` : ''}
         <p class="sub">Controle (Xbox / PlayStation): analógico esquerdo move, direito gira, gatilho direito aspira,
-        A esquiva, Start pausa, Select abre o mapa. No menu: direcional escolhe, A confirma, B volta.</p>
+        A esquiva, Y liga/desliga a lanterna, Start pausa, Select abre o mapa. No menu: direcional escolhe, A confirma, B volta.</p>
         <div class="botoes"><button data-acao="atalhos-padrao">Restaurar padrão</button><button data-acao="voltar">Voltar</button></div>`;
     } else if (tipo === 'pausa') {
       html = `<h2>Pausado</h2><p class="acao">Pressione <b>Enter</b> ou clique para continuar</p>

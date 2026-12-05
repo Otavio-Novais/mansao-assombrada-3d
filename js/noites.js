@@ -7,7 +7,8 @@
 
 // Monta a configuração de uma sala.
 //   quadros: paredes com quadro, na ordem (ex.: 'NLO'); tipos: um tipo de fantasma por quadro
-//   entrada/saida: parede da porta (a entrada fica à direita de quem olha a parede, a saída à esquerda)
+//   entrada/saida: parede da porta (a entrada fica à direita de quem olha a parede, a saída à esquerda);
+//   a tomada fica na parede da entrada, no canto oposto ao da porta
 function sala(nome, largura, profundidade, { quadros, tipos, mobilia = [], lustre = false, entrada = 'S', saida = 'N', chefe = false }) {
   const comp = (p) => (p === 'N' || p === 'S' ? largura : profundidade);
   const q = [...quadros].map((parede, i) => ({ parede, x: 0, pintura: i % 4 }));
@@ -16,6 +17,7 @@ function sala(nome, largura, profundidade, { quadros, tipos, mobilia = [], lustr
   return {
     nome, largura, profundidade, lustre, chefe, teias: true, tapete: chefe,
     fantasmas: tipos, portas, mobilia,
+    tomadas: [{ parede: entrada, x: -(comp(entrada) / 2 - 1.0) }],
     quadros: q,
     arandelas: q.flatMap(({ parede }) => [-2.1, 2.1].map((x) => ({ parede, x }))),   // duas ao lado de cada quadro
   };

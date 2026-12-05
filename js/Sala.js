@@ -224,6 +224,15 @@ export function criarSala(cfg, luzes) {
     registro.push({ obj: porta, nome: `Porta (${papel}, ${PAREDES[d.parede].nome})` });
   }
 
+  // tomadas (Noite): recarregam a bateria da lanterna com o zelador parado em frente
+  const tomadas = (cfg.tomadas ?? []).map((d) => {
+    const tomada = criarTomada();
+    tomada.position.set(d.x, 0, 0);
+    paredes[d.parede].add(tomada);
+    registro.push({ obj: tomada, nome: `Tomada (${PAREDES[d.parede].nome})` });
+    return { obj: tomada, parede: paredes[d.parede], indicador: tomada.userData.indicador };
+  });
+
   // =============================================================== MOBÍLIA
   for (const m of cfg.mobilia) {
     const tipo = MOVEIS[m.tipo];
@@ -265,6 +274,7 @@ export function criarSala(cfg, luzes) {
     normal: new THREE.Vector3(0, 0, 1).applyQuaternion(p.parede.getWorldQuaternion(_q)),
   };
   const entrada = pontoPorta(portas.entrada), saida = pontoPorta(portas.saida);
+  for (const t of tomadas) Object.assign(t, pontoPorta(t));   // pos no chão junto à parede e normal
   let abertura = 0;   // 0 = saída trancada · 1 = folhas abertas
   if (saida) animaveis.push((dt) => {
     if (!s.saidaAberta || abertura >= 1) return;
@@ -273,7 +283,7 @@ export function criarSala(cfg, luzes) {
   });
 
   const s = {
-    config: cfg, grupo: sala, colisores, registro, quadros, entrada, saida,
+    config: cfg, grupo: sala, colisores, registro, quadros, entrada, saida, tomadas,
     saidaAberta: false,
     limites: { minX: -MEIA_L, maxX: MEIA_L, minZ: -MEIA_P, maxZ: MEIA_P },
     // as luzes do pool passam para as luminárias desta sala
@@ -422,6 +432,20 @@ function criarPorta() {
   g.add(malha(new THREE.BoxGeometry(2 * L + 0.6, 0.22, 0.22), madeiraEscura, [0, H + 0.16, 0.1]));
   g.add(malha(new THREE.CylinderGeometry(0.95, 0.95, 0.18, 32, 1, false, Math.PI / 2, Math.PI), madeiraMedia,
     [0, H + 0.27, 0.08], [Math.PI / 2, 0, 0], [1, 1, 0.45])); // arco semicircular sobre a porta
+  return g;
+}
+
+// =================================================================== TOMADA
+// Espelho de latão com dois furos e um indicador (vermelho apagado; verde ao recarregar)
+function criarTomada() {
+  const g = new THREE.Group(); g.name = 'Tomada';
+  g.add(malha(new THREE.BoxGeometry(0.16, 0.24, 0.03), latao, [0, 0.5, 0.05], [0, 0, 0], [1, 1, 1], false));
+  for (const x of [-0.035, 0.035])
+    g.add(malha(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), new THREE.MeshBasicMaterial({ color: 0x050505 }),
+      [x, 0.48, 0.066], [Math.PI / 2, 0, 0], [1, 1, 1], false));
+  const indicador = new THREE.MeshBasicMaterial({ color: 0x5a1010 });
+  g.add(malha(new THREE.SphereGeometry(0.018, 10, 8), indicador, [0, 0.58, 0.07], [0, 0, 0], [1, 1, 1], false));
+  g.userData.indicador = indicador;
   return g;
 }
 

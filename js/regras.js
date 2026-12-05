@@ -53,6 +53,18 @@ export const REGRAS = {
   HP_FANTASMA: 1.0,           // 100 %
   HP_CHEFE: 2.0,              // 200 %
 
+  // bateria da lanterna (só na Noite; no Desafio rápido manda o cronômetro)
+  BATERIA_MAX: 100,           // carga cheia
+  GASTO_LANTERNA: 4,          // carga/s com a lanterna acesa
+  RECARGA_GEMA: 15,           // carga por gema coletada
+  RECARGA_TOMADA: 20,         // carga/s parado junto a uma tomada
+  DIST_TOMADA: 1.2,           // m da tomada em que o zelador recarrega
+  VEL_PARADO: 0.15,           // velocidade do zelador (0..1) abaixo da qual ele conta como parado
+  FATOR_LUZ_FRACA: 0.3,       // intensidade da lanterna sem bateria (fração da normal)
+  ANGULO_FRACO: 18 * Math.PI / 180, // rad, cone (luz e teste de captura) sem bateria
+  SEGMENTOS_BATERIA: 12,      // contas do anel de bateria no bocal
+  LIMIAR_BATERIA_BAIXA: 0.25, // fração abaixo da qual o anel e a barra ficam vermelhos
+
   // salas (js/Sala.js, js/noites.js)
   ARANDELAS_POOL: 8,          // luzes de arandela criadas uma vez; nenhuma sala usa mais que isso
   RAIO_ZELADOR: 0.35,         // m, raio de colisão do zelador com paredes e mobília
