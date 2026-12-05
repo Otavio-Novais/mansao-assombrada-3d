@@ -639,8 +639,11 @@ export function texturaManometro() {
     const a = Math.PI * 0.75 + i * (Math.PI * 1.5 / 10);
     g.beginPath(); g.moveTo(C + Math.cos(a) * 46, C + Math.sin(a) * 46); g.lineTo(C + Math.cos(a) * 56, C + Math.sin(a) * 56); g.stroke();
   }
-  g.strokeStyle = '#c0261f'; g.lineWidth = 5;
-  g.beginPath(); g.arc(C, C, 52, Math.PI * 1.85, Math.PI * 2.25); g.stroke();
+  // faixas de vida: verde (cheia, início da escala), amarelo e vermelho (vazia, fim da escala)
+  g.lineWidth = 5;
+  for (const [cor, a0, a1] of [['#2e9e4a', 0.75, 1.5], ['#d9a400', 1.5, 1.875], ['#c0261f', 1.875, 2.25]]) {
+    g.strokeStyle = cor; g.beginPath(); g.arc(C, C, 52, Math.PI * a0, Math.PI * a1); g.stroke();
+  }
   return paraTextura(c, { nome: 'manometro' });
 }
 

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { REGRAS as R, analisarMira, placarFinal, segundosExibidos, definirAnguloCone } from './regras.js';
 import { ParticulasSuccao } from './Particulas.js';
+import { Tutorial, tutorialFeito } from './Tutorial.js';
 
 const { damp, smoothstep, lerp, clamp } = THREE.MathUtils;
 const ATIVOS = new Set(['cacando', 'recuando', 'preparando', 'investida']);
@@ -61,16 +62,27 @@ export class Jogo {
     this.dirEsquiva = new THREE.Vector3();
     this.recorde = lerRecorde();
     this.sandbox = false;
+    this.tutorial = null;           // Tutorial em andamento ("Primeira noite")
     this.congelado = false;         // Sandbox: fantasmas param de se mover (tecla F)
 
     this.#resetar();
     this.estado = 'menu';
-    this.hud.mostrarTela('menu', { recorde: this.recorde });
+    this.#mostrarMenu();
     this.hud.atualizar(this);
   }
 
   // ------------------------------------------------------------ partida
   get jogando() { return this.estado === 'jogando'; }
+  // Sandbox e tutorial: sem cronômetro, sem perder vida e sem fim de partida
+  get treino() { return this.sandbox || !!this.tutorial; }
+
+  #mostrarMenu() { this.hud.mostrarTela('menu', { recorde: this.recorde, tutorialFeito: tutorialFeito() }); }
+
+  #sairDoTutorial() {
+    this.tutorial = null;
+    this.hud.silenciar = false;
+    this.hud.dica(null);
+  }
 
   // Enter / clique na tela: começa, continua ou reinicia
   acaoPrincipal() {
@@ -80,7 +92,9 @@ export class Jogo {
   }
 
   reiniciar() {
+    this.som.iniciar();
     this.sandbox = false;
+    this.#sairDoTutorial();
     this.#resetar();
     this.estado = 'jogando';
     this.hud.esconderTela();
@@ -92,6 +106,7 @@ export class Jogo {
   // ------------------------------------------------------------ sandbox
   iniciarSandbox() {
     this.som.iniciar();
+    this.#sairDoTutorial();
     this.sandbox = true;
     this.#resetar();
     this.estado = 'jogando';
@@ -101,11 +116,51 @@ export class Jogo {
     this.som.tocarMusica(true);
   }
 
-  voltarAoMenu() {
+  // ------------------------------------------------------------ tutorial
+  // Todos os fantasmas ficam nos quadros; o Tutorial solta um de cada vez.
+  iniciarTutorial() {
+    this.som.iniciar();
     this.sandbox = false;
     this.#resetar();
+    for (const f of this.todos) f.jg.liberarEm = Infinity;
+    this.tutorial = new Tutorial(this);
+    this.hud.silenciar = true;
+    this.estado = 'jogando';
+    this.hud.esconderTela();
+    this.som.inicio();
+    this.som.tocarMusica(true);
+    this.tutorial.iniciar();
+  }
+
+  // Tutorial: solta o fantasma i "manso" (parado e sem dano)
+  soltarManso(i) {
+    const f = this.fantasmas[i];
+    this.#reporFantasma(f, this.relogio);
+    f.jg.manso = true;
+    return f;
+  }
+
+  // Tutorial: devolve um fantasma ao quadro sem soltá-lo de novo
+  recolher(f) { this.#reporFantasma(f, Infinity); }
+
+  // Tutorial: Chefe com investida mais lenta
+  despertarChefeLento() {
+    this.#reporFantasma(this.chefe, Infinity);
+    this.chefe.jg.velInvestida = R.VEL_INVESTIDA * R.FATOR_INVESTIDA_TUTORIAL;
+    this.#despertarChefe();
+  }
+
+  concluirTutorial() {
+    this.#sairDoTutorial();
+    this.voltarAoMenu();
+  }
+
+  voltarAoMenu() {
+    this.sandbox = false;
+    this.#sairDoTutorial();
+    this.#resetar();
     this.estado = 'menu';
-    this.hud.mostrarTela('menu', { recorde: this.recorde });
+    this.#mostrarMenu();
     this.hud.atualizar(this);
     this.som.pausarMusica();
     if (document.pointerLockElement) document.exitPointerLock();
@@ -150,7 +205,8 @@ export class Jogo {
   #reporFantasma(f, liberarEm) {
     const g = f.jg;
     Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm,
-      puxando: false, trocaPuxao: 0, tensao: 0, certo: false, errou: false });
+      puxando: false, trocaPuxao: 0, tensao: 0, certo: false, errou: false,
+      manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false });
     g.seta.visible = false;
     g.hpMax = g.hp;
     f.position.copy(g.origem);
@@ -172,6 +228,7 @@ export class Jogo {
     this.capturas = 0;
     this.gemasColetadas = 0;
     this.perfeitas = 0;
+    this.desvios = 0;                 // investidas do Chefe terminadas com uma esquiva no meio
     this.chefeCapturado = false;
     this.chefeEm = Infinity;          // relógio em que o Chefe desperta
     this.fimEm = Infinity;            // relógio em que a vitória é declarada (após a animação)
@@ -237,7 +294,7 @@ export class Jogo {
     }
 
     this.relogio += dt;
-    if (!this.chefeCapturado && !this.sandbox) this.tempoRestante -= dt;
+    if (!this.chefeCapturado && !this.treino) this.tempoRestante -= dt;
     this.invulneravel = Math.max(0, this.invulneravel - dt);
     this.tremor = Math.max(0, this.tremor - dt * 2.2);
     this.flashDano = Math.max(0, this.flashDano - dt * 1.8);
@@ -257,6 +314,9 @@ export class Jogo {
     this.particulas.atualizar(dt, this.#posBocal());
     this.som.aspirador(entrada.succao, !!this.alvo);
 
+    this.zelador.mostrarVida(this.vida / R.VIDA_MAX);
+    this.tutorial?.atualizar(dt);
+
     // pisca o zelador durante a invulnerabilidade
     const piscando = this.invulneravel > 0 && Math.floor(this.invulneravel * 16) % 2 === 0;
     this.malhasZelador.forEach((m) => (m.visible = !piscando));
@@ -265,8 +325,8 @@ export class Jogo {
     const s = segundosExibidos(this.tempoRestante);
     if (s <= 10 && s < this.ultimoTique && !this.chefeCapturado) { this.ultimoTique = s; if (s > 0) this.som.tique(); }
 
-    // fim de jogo (não existe no Sandbox)
-    if (this.sandbox) { /* sem vitória nem derrota */ }
+    // fim de jogo (não existe no Sandbox nem no tutorial)
+    if (this.treino) { /* sem vitória nem derrota */ }
     else if (this.relogio >= this.fimEm) this.#fim(true, 'Todos os fantasmas foram capturados!');
     else if (this.vida <= 0) this.#fim(false, 'O zelador desmaiou de susto — a vida chegou a zero.');
     else if (this.tempoRestante <= 0) { this.tempoRestante = 0; this.#fim(false, 'O tempo acabou — os fantasmas dominaram a mansão.'); }
@@ -317,7 +377,7 @@ export class Jogo {
   #levarDano(f, ux, uz) {
     const g = f.jg;
     const dano = f.chefe ? R.DANO_CHEFE : R.DANO;
-    if (!this.sandbox) this.vida = Math.max(0, this.vida - dano);   // no Sandbox só o efeito visual
+    if (!this.treino) this.vida = Math.max(0, this.vida - dano);   // no Sandbox e no tutorial só o efeito visual
     this.invulneravel = R.INVULNERAVEL;
     this.empurrao.set(-ux, 0, -uz).multiplyScalar(R.EMPURRAO);   // empurra para longe do fantasma
     this.tremor = 1;
@@ -352,16 +412,16 @@ export class Jogo {
     const extra = perfeita ? ` · Captura perfeita! +${R.PONTOS_PERFEITA}` : '';
     if (perfeita) { this.perfeitas++; this.pontos += R.PONTOS_PERFEITA; }
     if (f.chefe) {
-      this.chefeCapturado = !this.sandbox;          // no Sandbox o Chefe pode ser chamado de novo (J)
+      this.chefeCapturado = !this.treino;           // no Sandbox o Chefe pode ser chamado de novo (J)
       this.pontos += R.PONTOS_CHEFE;
-      if (!this.sandbox) this.fimEm = this.relogio + 1.0;
+      if (!this.treino) this.fimEm = this.relogio + 1.0;
       this.hud.mensagem(`Chefe capturado! +${R.PONTOS_CHEFE}${extra}`, 1.8, 'pontos');
     } else {
       this.capturas++;
       this.pontos += R.PONTOS_FANTASMA;
       this.#criarGema(f);
       this.hud.mensagem(`${f.name} capturado! +${R.PONTOS_FANTASMA}${extra}`, 1.8, 'pontos');
-      if (this.capturas === this.fantasmas.length && this.chefe.jg.estado === 'oculto') {
+      if (!this.tutorial && this.capturas === this.fantasmas.length && this.chefe.jg.estado === 'oculto') {
         this.chefeEm = this.relogio + R.ATRASO_CHEFE;
         setTimeout(() => this.jogando && this.hud.mensagem('Algo desperta no centro do salão...', 1.6), 500);
       }
@@ -446,7 +506,7 @@ export class Jogo {
     if (!aspirado && g.puxando) { g.puxando = false; g.certo = false; g.seta.visible = false; }
     if (!aspirado && !atordoado) {
       g.hp = Math.min(g.hpMax, g.hp + R.REGEN_HP * dt);
-      if (!this.congelado) this.#mover(f, g, dt, t, ux, uz, d);
+      if (!this.congelado && !g.manso) this.#mover(f, g, dt, t, ux, uz, d);
     }
 
     // altura: desce para a altura do zelador ao se aproximar
@@ -463,7 +523,7 @@ export class Jogo {
 
     // contato com o zelador (proximidade), exceto atordoado / esquivando / invulnerável
     const toque = f.chefe ? R.DIST_TOQUE_CHEFE : R.DIST_TOQUE;
-    if (!atordoado && !this.congelado && g.estado !== 'recuando' && d < toque && this.invulneravel <= 0 && this.esquiva <= 0)
+    if (!atordoado && !this.congelado && !g.manso && g.estado !== 'recuando' && d < toque && this.invulneravel <= 0 && this.esquiva <= 0)
       this.#levarDano(f, ux, uz);
   }
 
@@ -545,11 +605,14 @@ export class Jogo {
       case 'preparando':    // Chefe treme parado, depois avança em linha reta
         f.position.x += (Math.random() - 0.5) * 0.06;
         f.position.z += (Math.random() - 0.5) * 0.06;
-        if (g.t > R.PREPARO_INVESTIDA) { g.estado = 'investida'; g.t = 0; g.dir.set(-ux, 0, -uz); }
+        if (g.t > R.PREPARO_INVESTIDA) { g.estado = 'investida'; g.t = 0; g.dir.set(-ux, 0, -uz); g.desviou = false; }
         break;
       case 'investida':
-        f.position.addScaledVector(g.dir, R.VEL_INVESTIDA * dt);
+        f.position.addScaledVector(g.dir, g.velInvestida * dt);
+        if (this.esquiva > 0) g.desviou = true;
         if (g.t > R.DURACAO_INVESTIDA) {
+          if (g.desviou) this.desvios++;
+          g.desviou = false;
           const [a, b] = R.INTERVALO_INVESTIDA;
           g.estado = 'cacando'; g.t = 0; g.ataque = a + Math.random() * (b - a);
         }

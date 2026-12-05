@@ -18,6 +18,8 @@ const TEX = {
   flanela: porMetro(texturaFlanela(), 0.2),   // 1 xadrez = 20 cm
   couro:   porMetro(texturaCouro(), 0.1),
 };
+// cor e emissivo do núcleo por faixa de vida: verde, amarelo, vermelho
+const CORES_NUCLEO = [[0x9dffc0, 0x33ff88], [0xffe27a, 0xffb400], [0xff8a7a, 0xff2a1a]];
 const M = {
   pele:     new THREE.MeshStandardMaterial({ color: 0xf0c49c, roughness: 0.65 }),
   camisa:   materialTexturizado(TEX.flanela, { roughness: 0.85, relevo: 0.6 }),
@@ -59,6 +61,8 @@ export class Zelador extends THREE.Group {
     this.fase = 0;           // fase do ciclo de caminhada
     this.velocidade = 0;     // 0..1 (parado → andando)
     this.succao = false;     // gatilho do aspirador
+    this.vida = 1;           // 0..1, mostrada no manômetro (mostrarVida)
+    this.faixaVida = 0;      // 0 verde, 1 amarelo, 2 vermelho
 
     this.corpo = grupo('corpo');
     this.add(this.corpo);
@@ -232,7 +236,7 @@ export class Zelador extends THREE.Group {
     this.nucleo = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.15, 16),
       new THREE.MeshStandardMaterial({ color: 0x9dffc0, emissive: 0x33ff88, emissiveIntensity: 1.6, roughness: 0.4 }));
     this.nucleo.position.y = 0.035; a.add(this.nucleo);
-    // manômetro lateral com ponteiro animado
+    // manômetro lateral: o ponteiro mostra a vida do zelador (HUD diegético)
     const man = grupo('manometro', [0.15, 0.18, 0]);
     man.add(malha(new THREE.CylinderGeometry(0.045, 0.045, 0.025, 20), M.latao, [0, 0, 0], [0, 0, Math.PI / 2]));
     const mostrador = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20), new THREE.MeshStandardMaterial({ map: texturaManometro() }));
@@ -308,6 +312,18 @@ export class Zelador extends THREE.Group {
     this.corpo.add(n);
   }
 
+  // HUD diegético: v = vida / VIDA_MAX (0..1). O ponteiro do manômetro segue v e o
+  // núcleo de ectoplasma muda de cor com os mesmos limites da barra do HUD.
+  mostrarVida(v) {
+    this.vida = v;
+    const faixa = v > REGRAS.LIMIAR_VIDA_MEDIA ? 0 : v > REGRAS.LIMIAR_VIDA_CRITICA ? 1 : 2;
+    if (faixa === this.faixaVida) return;
+    this.faixaVida = faixa;
+    const [cor, emissivo] = CORES_NUCLEO[faixa];
+    this.nucleo.material.color.setHex(cor);
+    this.nucleo.material.emissive.setHex(emissivo);
+  }
+
   // Muda o ângulo da SpotLight e a largura do cone visual (a base do cone escala com
   // tan θ). Chamado só por Jogo#aplicarCone, junto com definirAnguloCone (regras.js).
   ajustarCone(angulo, fatorIntensidade = 1) {
@@ -356,9 +372,12 @@ export class Zelador extends THREE.Group {
 
     // equipamento
     const pulso = 0.5 + 0.5 * Math.sin(t * (this.succao ? 14 : 4));
+    // ponteiro: vida cheia no início da escala (+2,2 rad, faixa verde), vazia no fim
+    // (−2,2 rad, faixa vermelha); a tremida antiga continua por cima
+    const angVida = THREE.MathUtils.lerp(-2.2, 2.2, this.vida);
     this.nucleo.material.emissiveIntensity = 1.0 + pulso * (this.succao ? 3 : 1.2);
     this.nucleo.scale.setScalar(0.92 + pulso * 0.1);
-    this.ponteiro.rotation.x = (this.succao ? -1.1 : 0.6) + Math.sin(t * 17) * (this.succao ? 0.12 : 0.03);
+    this.ponteiro.rotation.x = angVida + Math.sin(t * 17) * (this.succao ? 0.12 : 0.03);
     this.turbina.rotation.z += dt * (this.succao ? 45 : 3);
     for (const [i, e] of this.escapes.entries())
       e.position.y = 0.28 + (this.succao ? Math.sin(t * 60 + i) * 0.006 : 0);

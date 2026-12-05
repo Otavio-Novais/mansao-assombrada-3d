@@ -29,12 +29,12 @@ export class Hud {
 
   atualizar(j) {
     this.#definir('hud-pontos', 'text', String(j.pontos));
-    this.#definir('hud-tempo', 'text', j.sandbox ? '∞' : formatarTempo(j.tempoRestante));
-    this.#definir('hud-tempo', 'class', !j.sandbox && segundosExibidos(j.tempoRestante) <= 10 && !j.chefeCapturado ? 'alerta' : '');
-    this.#definir('hud-modo', 'text', j.sandbox ? `SANDBOX${j.congelado ? ' · congelado' : ''}` : '');
+    this.#definir('hud-tempo', 'text', j.treino ? '∞' : formatarTempo(j.tempoRestante));
+    this.#definir('hud-tempo', 'class', !j.treino && segundosExibidos(j.tempoRestante) <= 10 && !j.chefeCapturado ? 'alerta' : '');
+    this.#definir('hud-modo', 'text', j.tutorial ? 'PRIMEIRA NOITE' : j.sandbox ? `SANDBOX${j.congelado ? ' · congelado' : ''}` : '');
     const v = Math.max(0, j.vida) / R.VIDA_MAX;
     this.#definir('hud-vida', 'width', (v * 100).toFixed(1) + '%');
-    this.#definir('hud-vida', 'class', v > 0.5 ? 'ok' : v > 0.25 ? 'medio' : 'critico');
+    this.#definir('hud-vida', 'class', v > R.LIMIAR_VIDA_MEDIA ? 'ok' : v > R.LIMIAR_VIDA_CRITICA ? 'medio' : 'critico');
     this.#definir('hud-vida-txt', 'text', `${Math.ceil(j.vida)} / ${R.VIDA_MAX}`);
 
     // ícones: um por fantasma (aceso = capturado) + Chefe
@@ -43,7 +43,7 @@ export class Hud {
       const ativo = !preso && e !== 'oculto';
       return `<span class="icone ${f.chefe ? 'chefe' : ''} ${preso ? 'preso' : ativo ? 'ativo' : ''}" style="--c:${hex(f.cor)}" title="${f.name}"></span>`;
     }).join('');
-    const contagem = j.sandbox ? `${j.capturas} capturas` : `${j.capturas}/4${j.chefeCapturado ? ' + Chefe' : ''}`;
+    const contagem = j.treino ? `${j.capturas} capturas` : `${j.capturas}/4${j.chefeCapturado ? ' + Chefe' : ''}`;
     this.#definir('hud-capturas', 'html', `${icones} <small>${contagem}</small>`);
 
     const pronta = j.recargaEsquiva <= 0;
@@ -63,7 +63,15 @@ export class Hud {
     this.#definir('vinheta', 'opacity', j.flashDano.toFixed(2));
   }
 
+  // Frase do tutorial (substitui as mensagens do HUD enquanto ele roda); null esconde
+  dica(texto) {
+    const el = $('tutorial');
+    el.textContent = texto || '';
+    el.classList.toggle('visivel', !!texto);
+  }
+
   mensagem(texto, dur = 1.6, tipo = '') {
+    if (this.silenciar) return;            // no tutorial só a frase do passo aparece
     const el = $('mensagem');
     el.textContent = texto;
     el.className = 'visivel ' + tipo;
@@ -76,47 +84,55 @@ export class Hud {
   mostrarTela(tipo, d) {
     let html = '';
     if (tipo === 'menu') {
+      const destaque = !d.tutorialFeito ? ' destaque' : '';
       html = `
         ${logoHtml()}
         <p class="sub">Você é o zelador noturno. Quatro fantasmas vão sair dos quadros amaldiçoados do salão —
         e, quando todos forem capturados, o <b>Fantasma Chefe</b> desperta.</p>
-        <div class="colunas">
-          <div>
-            <h3>Como capturar</h3>
-            <ol>
-              <li><b>Mire a lanterna</b> no fantasma (cone de 28°, até 7,5 m) para <b>atordoá-lo</b>.</li>
-              <li><b>Segure o aspirador</b> (clique / Espaço) enquanto ele está atordoado.</li>
-              <li><b>Puxe para trás</b> (andar para longe dele) para aspirar mais rápido.</li>
-              <li>Fantasmas soltam <b>gemas</b>: colete para ganhar pontos e vida.</li>
-              <li>O Chefe faz <b>investidas</b>: ilumine-o enquanto treme ou <b>desvie</b> com Shift.</li>
-            </ol>
-          </div>
-          <div>
-            <h3>Controles</h3>
-            <table class="teclas">
-              <tr><td>W A S D</td><td>mover</td></tr>
-              <tr><td>Mouse · Q E</td><td>mirar</td></tr>
-              <tr><td>C</td><td>câmera (no topo: WASD = N/O/S/L, mira no cursor)</td></tr>
-              <tr><td>Clique · Espaço</td><td>aspirador</td></tr>
-              <tr><td>Shift</td><td>esquiva</td></tr>
-              <tr><td>Esc</td><td>pausa (Backspace na pausa: menu)</td></tr>
-              <tr><td>N</td><td>som on/off</td></tr>
-              <tr><td>I</td><td>painéis técnicos</td></tr>
-            </table>
-            <h3>Pontuação</h3>
-            <table class="teclas">
-              <tr><td>Fantasma</td><td>+${R.PONTOS_FANTASMA}</td></tr>
-              <tr><td>Chefe</td><td>+${R.PONTOS_CHEFE}</td></tr>
-              <tr><td>Gema</td><td>+${R.PONTOS_GEMA} e +${R.CURA_GEMA} vida</td></tr>
-              <tr><td>Bônus</td><td>segundos restantes × ${R.BONUS_POR_SEGUNDO}</td></tr>
-            </table>
-          </div>
+        <div class="botoes">
+          <button data-acao="tutorial" class="${destaque}">Primeira noite<small>tutorial jogável</small></button>
+          <button data-acao="jogar">Desafio rápido<small>${R.TEMPO_PARTIDA} s · Enter</small></button>
+          <button data-acao="sandbox">Sandbox<small>sem tempo e sem dano · B</small></button>
         </div>
-        <p class="sub">Vença capturando todos em ${R.TEMPO_PARTIDA} s. Você perde se o tempo ou a vida acabar.</p>
         ${d.recorde ? `<p class="recorde">Recorde: ${d.recorde}</p>` : ''}
-        <p class="acao">Pressione <b>Enter</b> ou clique para começar</p>
-        <p class="sub"><b>B</b> — modo <b>Sandbox</b>: sem cronômetro e sem dano, para explorar a cena
-        (J chama o Chefe, F congela os fantasmas; H, U, R, 1–5 e C mostram os detalhes técnicos).</p>`;
+        <details>
+          <summary>Como jogar</summary>
+          <div class="colunas">
+            <div>
+              <h3>Como capturar</h3>
+              <ol>
+                <li><b>Mire a lanterna</b> no fantasma (cone de 28°, até 7,5 m) para <b>atordoá-lo</b>.</li>
+                <li><b>Segure o aspirador</b> (clique / Espaço) enquanto ele está atordoado.</li>
+                <li><b>Ande contra a seta</b> que aparece no chão: ela fica verde e a sucção acelera.</li>
+                <li>Fantasmas soltam <b>gemas</b>: colete para ganhar pontos e vida.</li>
+                <li>O Chefe faz <b>investidas</b>: ilumine-o enquanto treme ou <b>desvie</b> com Shift.</li>
+              </ol>
+            </div>
+            <div>
+              <h3>Controles</h3>
+              <table class="teclas">
+                <tr><td>W A S D</td><td>mover</td></tr>
+                <tr><td>Mouse · Q E</td><td>mirar</td></tr>
+                <tr><td>C</td><td>câmera (no topo: WASD = N/O/S/L, mira no cursor)</td></tr>
+                <tr><td>Clique · Espaço</td><td>aspirador</td></tr>
+                <tr><td>Shift</td><td>esquiva</td></tr>
+                <tr><td>Esc</td><td>pausa (Backspace na pausa: menu)</td></tr>
+                <tr><td>N</td><td>som on/off</td></tr>
+                <tr><td>I</td><td>painéis técnicos</td></tr>
+              </table>
+              <h3>Pontuação</h3>
+              <table class="teclas">
+                <tr><td>Fantasma</td><td>+${R.PONTOS_FANTASMA}</td></tr>
+                <tr><td>Chefe</td><td>+${R.PONTOS_CHEFE}</td></tr>
+                <tr><td>Captura perfeita</td><td>+${R.PONTOS_PERFEITA}</td></tr>
+                <tr><td>Gema</td><td>+${R.PONTOS_GEMA} e +${R.CURA_GEMA} vida</td></tr>
+                <tr><td>Bônus</td><td>segundos restantes × ${R.BONUS_POR_SEGUNDO}</td></tr>
+              </table>
+            </div>
+          </div>
+          <p class="sub">Vença capturando todos em ${R.TEMPO_PARTIDA} s. Você perde se o tempo ou a vida acabar.
+          No Sandbox, J chama o Chefe e F congela os fantasmas; H, U, R, 1–5 e C mostram os detalhes técnicos.</p>
+        </details>`;
     } else if (tipo === 'pausa') {
       html = `<h2>Pausado</h2><p class="acao">Pressione <b>Enter</b> ou clique para continuar</p>
         <p class="sub"><b>Backspace</b>: voltar ao menu · <b>B</b>: ${d.sandbox ? 'recomeçar o' : 'ir para o'} Sandbox</p>`;

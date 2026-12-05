@@ -17,6 +17,8 @@ export const REGRAS = {
   DURACAO_ESQUIVA: 0.22,      // s (invulnerável durante a esquiva)
   RECARGA_ESQUIVA: 1.2,       // s
   INVULNERAVEL: 1.2,          // s de invulnerabilidade depois de levar dano
+  LIMIAR_VIDA_MEDIA: 0.5,     // fração da vida: acima = verde (barra do HUD e núcleo do aspirador)
+  LIMIAR_VIDA_CRITICA: 0.25,  // fração da vida: abaixo = vermelho
   EMPURRAO: 6,                // m/s de recuo ao levar dano
 
   // lanterna / captura (teste vetorial no plano XZ)
@@ -64,7 +66,12 @@ export const REGRAS = {
   PONTOS_FANTASMA: 100,
   PONTOS_CHEFE: 300,
   PONTOS_GEMA: 50,
-  PONTOS_PERFEITA: 50,        // captura sem nenhum quadro andando a favor do fantasma
+  PONTOS_PERFEITA: 50,
+
+  // tutorial ("Primeira noite")
+  DIST_TUTORIAL: 3,           // m que o jogador precisa andar no primeiro passo
+  FATOR_INVESTIDA_TUTORIAL: 0.5, // a investida do Chefe no tutorial é a metade da velocidade
+  PAUSA_FIM_TUTORIAL: 2.5,    // s mostrando a frase final antes de voltar ao menu        // captura sem nenhum quadro andando a favor do fantasma
   CURA_GEMA: 15,              // HP
   DIST_COLETA: 0.9,           // m
   BONUS_POR_SEGUNDO: 10,

@@ -56,7 +56,7 @@
     #placar .valor { font-family: var(--fonte-hud); font-size: 26px; color: #f2d995; text-shadow: 2px 2px 0 #1a0a24; }
     #hud-tempo.alerta { color: #ff5a5a; animation: pisca 0.5s steps(2) infinite; }
     @keyframes pisca { 50% { opacity: 0.35; } }
-    .barra { position: relative; width: 170px; height: 16px; background: #2a1a1f; border: 1px solid #7a5a2a; border-radius: 3px; overflow: hidden; }
+    .barra { position: relative; width: 102px; height: 16px; background: #2a1a1f; border: 1px solid #7a5a2a; border-radius: 3px; overflow: hidden; }
     .barra > div { height: 100%; transition: width 0.15s; }
     #hud-vida.ok { background: linear-gradient(#6fe08a, #2f9a4a); } #hud-vida.medio { background: linear-gradient(#ffd35a, #c9921c); } #hud-vida.critico { background: linear-gradient(#ff6a6a, #b02020); }
     .barra span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; font-family: Consolas, monospace; color: #fff; text-shadow: 0 0 3px #000; }
@@ -93,6 +93,14 @@
     #tela table.placar { margin: 10px auto; border-collapse: collapse; font-size: 15px; min-width: 380px; }
     #tela table.placar td { padding: 4px 10px; border-bottom: 1px solid #3a2a1a; text-align: right; } #tela table.placar td:first-child { text-align: left; }
     #tela table.placar tr.total td { font-size: 20px; color: #f2d995; border-bottom: none; }
+    #tela .botoes { display: flex; gap: 12px; justify-content: center; margin: 16px 0 6px; flex-wrap: wrap; }
+    #tela button { font-family: var(--fonte-hud); font-size: 17px; color: #f2d995; background: #1d1028; border: 1px solid #7a5a2a; border-radius: 8px; padding: 10px 18px; cursor: pointer; min-width: 170px; }
+    #tela button small { display: block; font-family: inherit; font-size: 11px; color: #cdbb94; margin-top: 2px; }
+    #tela button:hover, #tela button:focus-visible { background: #2c1840; outline: 2px solid #f2d995; }
+    #tela button.destaque { border-color: #7cff9e; box-shadow: 0 0 14px rgba(124, 255, 158, 0.45); animation: respira 1.6s ease-in-out infinite; }
+    #tela details { margin-top: 10px; text-align: left; } #tela summary { cursor: pointer; color: #f2d995; font-family: var(--fonte-hud); text-align: center; }
+    #tutorial { position: fixed; bottom: 14%; left: 0; right: 0; text-align: center; font-family: var(--fonte-hud); font-size: 26px; color: #f2f2d8; text-shadow: 0 0 10px #000, 0 0 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
+    #tutorial.visivel { opacity: 1; }
     #tela .recorde { color: #f2d995; } #tela .acao { margin-top: 14px; font-size: 16px; animation: respira 1.6s ease-in-out infinite; }
     @keyframes respira { 50% { opacity: 0.45; } }
     body.sem-paineis #status, body.sem-paineis #luzes, body.sem-paineis #matrizes, body.sem-paineis #controles, body.sem-paineis #titulo { display: none; }
@@ -134,6 +142,7 @@
 
   <div id="vinheta"></div>
   <div id="mensagem"></div>
+  <div id="tutorial"></div>
 
   <div id="status" class="caixa">
     Câmera: <span id="hud-camera">—</span> · Projeção: <span id="hud-fov">perspectiva 60°</span><br />

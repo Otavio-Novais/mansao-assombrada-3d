@@ -37,7 +37,7 @@ Alternativas: extensão **Live Server** do VS Code ou `npx serve .`
 
 | Tecla | Ação |
 |---|---|
-| Enter / clique na tela | começar, continuar (pausa) ou jogar de novo |
+| Enter / clique na tela | começar o desafio rápido, continuar (pausa) ou jogar de novo; no menu, os botões escolhem o modo (Primeira noite, Desafio rápido, Sandbox) |
 | W A S D / setas | mover o zelador (com colisão nas paredes e móveis) |
 | Mouse / Q E | girar o zelador (mira da lanterna); o clique trava o cursor (Pointer Lock) |
 | Clique / Espaço (segurar) | aspirador: suga o fantasma atordoado que estiver no cone da lanterna |
@@ -135,6 +135,10 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
   - `a < −0,2` (andando a favor do fantasma): ele **recupera** 15 %/s;
   - capturar sem nenhum momento andando a favor é uma **captura perfeita** (+50 pontos);
 - sem estar atordoado, o fantasma recupera 8 %/s de HP.
+
+**Primeira noite (tutorial jogável):** opção do menu, destacada até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, puxar contra a seta até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
+
+**Vida no aspirador:** o ponteiro do manômetro do aspirador mostra a vida (faixa verde = cheia, vermelha = vazia) e o núcleo de ectoplasma fica verde acima de 50 %, amarelo até 25 % e vermelho abaixo — os mesmos limites da barra de vida do HUD, que ficou menor.
 
 **Vida do zelador:** 100 HP; um fantasma não atordoado que encosta nele (`d < 0,8 m`, Chefe `1,3 m`) tira 20 HP (Chefe 30), empurra o zelador e recua. Depois do dano há 1,2 s de invulnerabilidade (o zelador pisca).
 

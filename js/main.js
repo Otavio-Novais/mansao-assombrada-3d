@@ -403,7 +403,19 @@ renderer.domElement.addEventListener('pointerdown', (e) => {
   travarMouse();
 });
 addEventListener('pointerup', (e) => { if (e.button === 0) mouseSucao = false; });
-document.getElementById('tela').addEventListener('click', () => { jogo.acaoPrincipal(); travarMouse(); });
+// Telas (menu, pausa, fim): um botão com data-acao executa a ação dele; fora do menu,
+// um clique em qualquer lugar continua ou recomeça (como antes).
+const ACOES_TELA = {
+  jogar: () => jogo.reiniciar(),
+  tutorial: () => jogo.iniciarTutorial(),
+  sandbox: () => jogo.iniciarSandbox(),
+};
+document.getElementById('tela').addEventListener('click', (e) => {
+  const botao = e.target.closest('[data-acao]');
+  if (botao) ACOES_TELA[botao.dataset.acao]?.();
+  else if (jogo.estado !== 'menu') jogo.acaoPrincipal();
+  travarMouse();
+});
 addEventListener('mousemove', (e) => {
   if (modo === 'terceira' && jogo.jogando) zelador.rotation.y -= e.movementX * (document.pointerLockElement ? 0.0035 : 0.006);   // mira horizontal
   if (modo !== 'terceira') atualizarCursor(e);
