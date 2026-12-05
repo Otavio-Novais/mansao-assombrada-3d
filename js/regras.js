@@ -160,6 +160,25 @@ export function formatarTempo(t) {
 }
 
 // Placar final. O bônus de tempo só existe na vitória (capturar o Chefe).
+// Nota da vitória (S a D): soma de 0 a 100 pontos de desempenho.
+export const NOTAS = {
+  PESO_TEMPO: 40,       // pontos com TEMPO_IDEAL s ou mais sobrando (proporcional abaixo disso)
+  TEMPO_IDEAL: 25,      // s restantes que já valem o peso todo (o tempo extra do modo assistido não conta)
+  PESO_VIDA: 30,        // pontos sem nenhuma vida perdida (proporcional à vida perdida, curas não descontam)
+  PESO_PERFEITAS: 30,   // pontos com todas as capturas perfeitas (proporcional)
+  LIMITES: [['S', 90], ['A', 75], ['B', 55], ['C', 35]],   // pontos mínimos de cada nota; abaixo disso, D
+};
+
+export function notaFinal({ tempoRestante, vidaPerdida, perfeitas, capturas }) {
+  const N = NOTAS;
+  const frac = (v) => Math.max(0, Math.min(1, v));
+  const pontos = N.PESO_TEMPO * frac(tempoRestante / N.TEMPO_IDEAL)
+    + N.PESO_VIDA * frac(1 - vidaPerdida / REGRAS.VIDA_MAX)
+    + N.PESO_PERFEITAS * (capturas ? frac(perfeitas / capturas) : 0);
+  const nota = N.LIMITES.find(([, min]) => pontos >= min)?.[0] ?? 'D';
+  return { nota, pontos: Math.round(pontos) };
+}
+
 export function placarFinal({ capturas, chefe, gemas, perfeitas = 0, tempoRestante, venceu }) {
   const R = REGRAS;
   const seg = venceu ? segundosExibidos(tempoRestante) : 0;

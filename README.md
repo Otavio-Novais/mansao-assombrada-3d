@@ -159,6 +159,8 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Chefe em três fases** (pelo HP, de 2,0): **A** como antes; abaixo de **1,4** começa a **B** — ele apaga o lustre e as arandelas passam a piscar devagar (2,5 Hz, ou 1 Hz com "Reduzir piscadas"); abaixo de **0,7** começa a **C** — ele mergulha num quadro e sai por outro, sorteado, a cada 4–6 s (o quadro de saída brilha 1 s antes). Cada troca de fase traz um rugido, tremor de câmera e 1,5 s em que ele não pode ser atordoado nem aspirado; a regeneração não o devolve à fase anterior. As luzes voltam quando ele é capturado ou a partida acaba.
 
+**Nota (S a D)** na tela de vitória, ao lado do recorde (`NOTAS` e `notaFinal()` em `js/regras.js`): até 40 pontos pelo tempo restante (25 s ou mais valem tudo; os 20 s extras do modo assistido não contam), até 30 pela vida perdida (curas não descontam) e até 30 pela fração de capturas perfeitas. S ≥ 90, A ≥ 75, B ≥ 55, C ≥ 35, D abaixo disso.
+
 **Primeira noite (tutorial jogável):** opção do menu, destacada até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, puxar contra a seta até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
 
 **Vida no aspirador:** o ponteiro do manômetro do aspirador mostra a vida (faixa verde = cheia, vermelha = vazia) e o núcleo de ectoplasma fica verde acima de 50 %, amarelo até 25 % e vermelho abaixo — os mesmos limites da barra de vida do HUD, que ficou menor.

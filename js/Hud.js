@@ -214,7 +214,8 @@ export class Hud {
         <h2 class="${venceu ? 'vitoria' : 'derrota'}">${venceu ? 'Vitória!' : 'Fim de jogo'}</h2>
         <p class="sub">${d.motivo}</p>
         <table class="placar">${linhas}<tr class="total"><td>Total</td><td></td><td>${d.placar.total}</td></tr></table>
-        <p class="recorde">${d.novoRecorde ? 'Novo recorde!' : `Recorde: ${d.recorde}`}</p>
+        <p class="recorde">${d.nota ? `<span class="nota nota-${d.nota.nota}" title="${d.nota.pontos} de 100">${d.nota.nota}</span>` : ''}
+          ${d.novoRecorde ? 'Novo recorde!' : `Recorde: ${d.recorde}`}</p>
         <p class="acao">Pressione <b>Enter</b> ou clique para jogar de novo</p>
         <p class="sub"><b>Backspace</b>: menu · <b>B</b>: Sandbox</p>`;
     }

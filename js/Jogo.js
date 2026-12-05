@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { REGRAS as R, TIPOS, analisarMira, placarFinal, segundosExibidos, definirAnguloCone } from './regras.js';
+import { REGRAS as R, TIPOS, analisarMira, placarFinal, notaFinal, segundosExibidos, definirAnguloCone } from './regras.js';
 import { ParticulasSuccao } from './Particulas.js';
 import { Tutorial, tutorialFeito } from './Tutorial.js';
 
@@ -257,6 +257,7 @@ export class Jogo {
     this.tempoRestante = R.TEMPO_PARTIDA + (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0);
     this.relogio = 0;                 // s desde o início da partida
     this.vida = R.VIDA_MAX;
+    this.vidaPerdida = 0;             // soma do dano levado (as curas não descontam; usado na nota)
     this.pontos = 0;
     this.capturas = 0;
     this.gemasColetadas = 0;
@@ -318,7 +319,12 @@ export class Jogo {
     if (novoRecorde) { this.recorde = placar.total; salvarRecorde(placar.total); }
     this.som.pausarMusica();
     venceu ? this.som.vitoria() : this.som.derrota();
-    this.hud.mostrarTela(this.estado, { placar, motivo, recorde: this.recorde, novoRecorde });
+    const nota = venceu ? notaFinal({
+      tempoRestante: this.tempoRestante - (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0),
+      vidaPerdida: this.vidaPerdida, perfeitas: this.perfeitas,
+      capturas: this.capturas + (this.chefeCapturado ? 1 : 0),
+    }) : null;
+    this.hud.mostrarTela(this.estado, { placar, motivo, recorde: this.recorde, novoRecorde, nota });
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -433,7 +439,7 @@ export class Jogo {
   #levarDano(f, ux, uz) {
     const g = f.jg;
     const dano = Math.round((f.chefe ? R.DANO_CHEFE : R.DANO) * (this.opcoes.assistido ? R.FATOR_DANO_ASSISTIDO : 1));
-    if (!this.treino) this.vida = Math.max(0, this.vida - dano);   // no Sandbox e no tutorial só o efeito visual
+    if (!this.treino) { this.vidaPerdida += Math.min(dano, this.vida); this.vida = Math.max(0, this.vida - dano); }   // no Sandbox e no tutorial só o efeito visual
     this.invulneravel = R.INVULNERAVEL;
     this.empurraoPendente.set(-ux, 0, -uz).multiplyScalar(R.EMPURRAO);   // empurra para longe do fantasma
     this.hitstop = R.QUADROS_IMPACTO;

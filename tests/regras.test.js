@@ -1,7 +1,7 @@
 // Testes das funções puras de js/regras.js (npm test → node --test)
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { REGRAS, analisarMira, cone, definirAnguloCone, placarFinal } from '../js/regras.js';
+import { REGRAS, NOTAS, analisarMira, cone, definirAnguloCone, notaFinal, placarFinal } from '../js/regras.js';
 
 const graus = (g) => g * Math.PI / 180;
 // fantasma a 5 m, desviado `a` graus da frente do zelador (yaw 0 = frente +Z)
@@ -29,4 +29,16 @@ test('placar soma capturas perfeitas e bônus de tempo só na vitória', () => {
   const base = { capturas: 4, chefe: true, gemas: 2, perfeitas: 3, tempoRestante: 10 };
   assert.equal(placarFinal({ ...base, venceu: true }).total, 400 + 300 + 150 + 100 + 100);
   assert.equal(placarFinal({ ...base, venceu: false }).total, 400 + 300 + 150 + 100);
+});
+
+test('nota: partida impecável é S; sem perfeitas, devagar e machucado é D', () => {
+  assert.equal(notaFinal({ tempoRestante: NOTAS.TEMPO_IDEAL, vidaPerdida: 0, perfeitas: 5, capturas: 5 }).nota, 'S');
+  assert.equal(notaFinal({ tempoRestante: 2, vidaPerdida: 80, perfeitas: 0, capturas: 5 }).nota, 'D');
+});
+
+test('nota: limites entre as letras', () => {
+  // 40 (tempo) + 30 (vida) + 30 × 2/5 = 82 → A
+  assert.deepEqual(notaFinal({ tempoRestante: 40, vidaPerdida: 0, perfeitas: 2, capturas: 5 }), { nota: 'A', pontos: 82 });
+  // 20 + 15 + 18 = 53 → C
+  assert.equal(notaFinal({ tempoRestante: 12.5, vidaPerdida: 50, perfeitas: 3, capturas: 5 }).nota, 'C');
 });
