@@ -4,9 +4,8 @@
 // ============================================================================
 
 export const REGRAS = {
-  // modo desenvolvedor: teclas e painéis técnicos da apresentação da disciplina
-  // (a URL ?dev=1 ou ?dev=0 tem prioridade sobre este valor)
-  MODO_DEV: true,
+  // modo desenvolvedor: camada técnica começa desligada por padrão (tecla ` / ?dev=1 liga; ?dev=0 desabilita)
+  MODO_DEV: false,
 
   // partida
   TEMPO_PARTIDA: 60,          // s
@@ -39,6 +38,8 @@ export const REGRAS = {
   // lanterna / captura (teste vetorial no plano XZ)
   DIST_MIN: 0.8,              // m
   DIST_MAX: 7.5,              // m (= alcance da SpotLight)
+  COLEIRA_MARGEM_MIN: 0.3,    // m somados a DIST_MIN enquanto o fantasma é aspirado (1,1 m)
+  COLEIRA_MARGEM_MAX: 0.5,    // m subtraídos de DIST_MAX enquanto o fantasma é aspirado (7,0 m)
   ANGULO_CONE: 28 * Math.PI / 180, // = ângulo da SpotLight
   TEMPO_PARA_ATORDOAR: 0.25,  // s de exposição contínua à luz
   DURACAO_ATORDOADO: 1.2,     // s que o fantasma continua atordoado depois de sair da luz
@@ -46,6 +47,7 @@ export const REGRAS = {
   TAXA_SUCCAO_BASE: 0.25,     // HP/s parado ou de lado (fantasma comum tem 1,0 de HP ⇒ ≈ 4 s)
   TAXA_SUCCAO_CERTA: 0.6,     // HP/s puxando contra o fantasma (≈ 1,7 s)
   RECUPERA_ERRO: 0.15,        // HP/s que o fantasma recupera se o zelador anda a favor dele
+  FRACAO_PERFEITA: 0.5,       // fração mínima do tempo aspirando puxando certo para captura perfeita
   PUXAO_TROCA: [0.8, 1.5],    // s entre trocas da direção de puxão (sorteado)
   ANGULO_MIN_TROCA: 60 * Math.PI / 180, // rad: a direção nova fica a pelo menos 60° da anterior
   LIMIAR_PUXAO_CERTO: 0.5,    // dir · (−puxão) acima disso: puxando certo
@@ -91,7 +93,7 @@ export const REGRAS = {
   ALTURA_FANTASMA: 2.2,       // m, altura em que o fantasma termina de sair do quadro
   ABRIR_PORTA: 0.8,           // s para as folhas da porta de saída se abrirem
   DIST_PORTA: 1.4,            // m da porta aberta em que o zelador passa para a próxima sala
-  ENTRAR_SALA: 1.6,           // m à frente da porta de entrada onde o zelador aparece
+  ENTRAR_SALA: 3.2,           // m à frente da porta de entrada onde o zelador aparece
   DURACAO_TRANSICAO: 0.45,    // s para escurecer (e de novo para clarear) ao trocar de sala
 
   // desempenho
@@ -109,7 +111,7 @@ export const REGRAS = {
   VEL_CHEFE: 1.9,
   FUGA: 1.0,                  // m/s tentando escapar do aspirador
   FUGA_CHEFE: 1.3,
-  DIST_SETA_PUXAO: 0.8,       // m à frente dos pés do zelador onde fica a seta de para onde ir
+  DIST_SETA_PUXAO: 1.6,       // m à frente do zelador (rumo ao fantasma) onde fica a seta de puxão
   VEL_RECUO: 2.4,             // m/s depois de atacar
   DURACAO_RECUO: 1.4,         // s
   DIST_TOQUE: 0.8,            // m — encostou no zelador
@@ -137,12 +139,13 @@ export const REGRAS = {
   PONTOS_FANTASMA: 100,
   PONTOS_CHEFE: 300,
   PONTOS_GEMA: 50,
-  PONTOS_PERFEITA: 50,
+  PONTOS_PERFEITA: 50,        // captura sem erro e puxando certo em pelo menos FRACAO_PERFEITA do tempo
+  ATRASO_FIM: 0.8,            // s ignorando Enter/cliques após tela de vitória/derrota
 
-  // tutorial ("Primeira noite")
+  // tutorial ("Treino")
   DIST_TUTORIAL: 3,           // m que o jogador precisa andar no primeiro passo
   FATOR_INVESTIDA_TUTORIAL: 0.5, // a investida do Chefe no tutorial é a metade da velocidade
-  PAUSA_FIM_TUTORIAL: 2.5,    // s mostrando a frase final antes de voltar ao menu        // captura sem nenhum quadro andando a favor do fantasma
+  PAUSA_FIM_TUTORIAL: 2.5,    // s mostrando a frase final antes de voltar ao menu
   CURA_GEMA: 15,              // HP
   DIST_COLETA: 0.9,           // m
   BONUS_POR_SEGUNDO: 10,
@@ -207,13 +210,12 @@ export function formatarTempo(t) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-// Placar final. O bônus de tempo só existe na vitória (capturar o Chefe).
 // Melhorias do aspirador, compradas com moedas na Oficina (valem na Noite).
 // precos[n] = moedas para ir do nível n ao n + 1.
 export const MELHORIAS = {
-  succao:  { nome: 'Sucção',  precos: [3, 5, 8], porNivel: 0.10 },                 // +10 % na taxa de sucção por nível
-  bateria: { nome: 'Bateria', precos: [3, 5, 8], porNivel: 20 },                   // +20 de carga máxima por nível
-  cone:    { nome: 'Cone',    precos: [4, 6, 9], porNivel: 2 * Math.PI / 180,      // +2° no cone (luz e captura) por nível
+  succao:  { nome: 'Sucção',  precos: [2, 5, 8], porNivel: 0.15 },                 // +15 % na taxa de sucção por nível
+  bateria: { nome: 'Bateria', precos: [2, 5, 8], porNivel: 20 },                   // +20 de carga máxima por nível
+  cone:    { nome: 'Cone',    precos: [3, 6, 9], porNivel: 2 * Math.PI / 180,      // +2° no cone (luz e captura) por nível
     maximo: 34 * Math.PI / 180 },                                                   // rad, teto do cone com melhorias
 };
 
@@ -236,28 +238,30 @@ export const NOTAS = {
   LIMITES: [['S', 90], ['A', 75], ['B', 55], ['C', 35]],   // pontos mínimos de cada nota; abaixo disso, D
 };
 
-// tempoRestante null (Noite, sem cronômetro): vida e perfeitas são reescaladas para somar 100
+// tempoRestante null (Noite, sem cronômetro): vida (orçamento de 4 alas) e perfeitas são reescaladas para somar 100
 export function notaFinal({ tempoRestante, vidaPerdida, perfeitas, capturas }) {
   const N = NOTAS;
   const frac = (v) => Math.max(0, Math.min(1, v));
   const semTempo = tempoRestante === null;
   const escala = semTempo ? 100 / (N.PESO_VIDA + N.PESO_PERFEITAS) : 1;
+  const orcamentoVida = semTempo ? REGRAS.VIDA_MAX * 4 : REGRAS.VIDA_MAX;   // Noite: 3 alas + salão de baile
   const pontos = (semTempo ? 0 : N.PESO_TEMPO * frac(tempoRestante / N.TEMPO_IDEAL))
-    + escala * N.PESO_VIDA * frac(1 - vidaPerdida / REGRAS.VIDA_MAX)
+    + escala * N.PESO_VIDA * frac(1 - vidaPerdida / orcamentoVida)
     + escala * N.PESO_PERFEITAS * (capturas ? frac(perfeitas / capturas) : 0);
   const nota = N.LIMITES.find(([, min]) => pontos >= min)?.[0] ?? 'D';
   return { nota, pontos: Math.round(pontos) };
 }
 
-export function placarFinal({ capturas, chefe, gemas, perfeitas = 0, tempoRestante, venceu }) {
+// Placar final. O bônus de tempo só existe no modo com cronômetro e na vitória.
+export function placarFinal({ capturas, chefe, gemas, perfeitas = 0, tempoRestante, venceu, semTempo = false }) {
   const R = REGRAS;
-  const seg = venceu ? segundosExibidos(tempoRestante) : 0;
+  const seg = venceu && !semTempo ? segundosExibidos(tempoRestante) : 0;
   const itens = [
     { rotulo: 'Fantasmas capturados', conta: `${capturas} × ${R.PONTOS_FANTASMA}`, valor: capturas * R.PONTOS_FANTASMA },
     { rotulo: 'Fantasma Chefe', conta: `${chefe ? 1 : 0} × ${R.PONTOS_CHEFE}`, valor: chefe ? R.PONTOS_CHEFE : 0 },
     { rotulo: 'Capturas perfeitas', conta: `${perfeitas} × ${R.PONTOS_PERFEITA}`, valor: perfeitas * R.PONTOS_PERFEITA },
     { rotulo: 'Gemas coletadas', conta: `${gemas} × ${R.PONTOS_GEMA}`, valor: gemas * R.PONTOS_GEMA },
-    { rotulo: 'Bônus de tempo', conta: `${seg} s × ${R.BONUS_POR_SEGUNDO}`, valor: seg * R.BONUS_POR_SEGUNDO },
   ];
+  if (!semTempo) itens.push({ rotulo: 'Bônus de tempo', conta: `${seg} s × ${R.BONUS_POR_SEGUNDO}`, valor: seg * R.BONUS_POR_SEGUNDO });
   return { itens, total: itens.reduce((s, i) => s + i.valor, 0) };
 }

@@ -22,7 +22,7 @@ const PADRAO = {
   lanterna: ['KeyL'],
 };
 // Teclas com outra função fixa (menu, pausa e inspeção técnica): não podem virar atalho
-export const RESERVADAS = new Set(['Enter', 'Escape', 'Backspace', 'Tab', 'KeyB', 'KeyC', 'KeyP', 'KeyO', 'KeyM', 'KeyN',
+export const RESERVADAS = new Set(['Enter', 'Escape', 'Backspace', 'Tab', 'Backquote', 'KeyB', 'KeyC', 'KeyP', 'KeyO', 'KeyM', 'KeyN',
   'KeyI', 'KeyH', 'KeyU', 'KeyR', 'KeyX', 'KeyJ', 'KeyF', 'Digit1', 'Digit2', 'Digit3', 'Digit4', 'Digit5']);
 
 // Botões no mapeamento padrão ("standard") da Gamepad API

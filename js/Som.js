@@ -1,5 +1,4 @@
-const ARQUIVO_MUSICA = 'audio/musica.mp3';
-const VOLUME_MUSICA = 0.35;   // 0 a 1 (os efeitos ficam por cima)
+const VOLUME_MUSICA = 0.28;   // 0 a 1 (ambiente procedural abaixo dos efeitos)
 const VOLUME_SUSSURRO = 0.5;  // ganho do sussurro de cada fantasma (antes da atenuação por distância)
 const CACANDO = new Set(['cacando', 'investida']);
 
@@ -7,28 +6,27 @@ export class Som {
   constructor() {
     this.ctx = null;
     this.mudo = false;
-    this.musica = null;
-    this.semMusica = false;
+    this.musicaAtiva = false;
     this.sussurros = new Map();   // fantasma → { ganho, panner }
     this.volMusica = 1;           // 0..1 (tela Opções)
     this.volEfeitos = 1;
   }
 
-
-  tocarMusica(doInicio = false) {
-    if (this.semMusica) return;
-    if (!this.musica) {
-      this.musica = new Audio(ARQUIVO_MUSICA);
-      this.musica.loop = true;
-      this.musica.volume = VOLUME_MUSICA * this.volMusica;
-      this.musica.addEventListener('error', () => { this.semMusica = true; this.musica = null; });
-    }
-    this.musica.muted = this.mudo;
-    if (doInicio) this.musica.currentTime = 0;
-    this.musica.play()?.catch?.(() => {});
+  #atualizarGanhoAmbiente(tempoSuave = 0.4) {
+    if (!this.ctx || !this.ambGanho) return;
+    const alvo = this.musicaAtiva && !this.mudo ? VOLUME_MUSICA * this.volMusica : 0;
+    this.ambGanho.gain.setTargetAtTime(alvo, this.ctx.currentTime, tempoSuave);
   }
 
-  pausarMusica() { this.musica?.pause(); }
+  tocarMusica() {
+    this.musicaAtiva = true;
+    this.#atualizarGanhoAmbiente(0.6);
+  }
+
+  pausarMusica() {
+    this.musicaAtiva = false;
+    this.#atualizarGanhoAmbiente(0.25);
+  }
 
   iniciar() {
     try {
@@ -38,15 +36,60 @@ export class Som {
         this.mestre.gain.value = this.mudo ? 0 : 0.5 * this.volEfeitos;
         this.mestre.connect(this.ctx.destination);
         this.#criarAspirador();
+        this.#criarAmbiente();
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
     } catch { this.ctx = null; }
   }
 
+  // Camada de ambiente sombrio procedural: dois osciladores graves levemente desafinados
+  // (batimento lento) + ruído filtrado como vento distante, controlado por volMusica.
+  #criarAmbiente() {
+    const c = this.ctx;
+    this.ambGanho = c.createGain();
+    this.ambGanho.gain.value = 0;
+    this.ambGanho.connect(c.destination);
+
+    // drone grave (dois osciladores desafinados em 55 Hz e 55,6 Hz)
+    const filtroDrone = c.createBiquadFilter();
+    filtroDrone.type = 'lowpass';
+    filtroDrone.frequency.value = 170;
+    const droneGanho = c.createGain();
+    droneGanho.gain.value = 0.24;
+    filtroDrone.connect(droneGanho).connect(this.ambGanho);
+
+    for (const [tipo, freq] of [['sine', 55], ['triangle', 55.6]]) {
+      const osc = c.createOscillator();
+      osc.type = tipo;
+      osc.frequency.value = freq;
+      osc.connect(filtroDrone);
+      osc.start();
+    }
+
+    // vento sombrio (ruído filtrado com varredura lenta de LFO)
+    const vento = c.createBufferSource();
+    vento.buffer = this.bufRuido;
+    vento.loop = true;
+    const filtroVento = c.createBiquadFilter();
+    filtroVento.type = 'bandpass';
+    filtroVento.frequency.value = 260;
+    filtroVento.Q.value = 1.6;
+    const lfo = c.createOscillator(), lfoGanho = c.createGain();
+    lfo.frequency.value = 0.11;
+    lfoGanho.gain.value = 110;
+    lfo.connect(lfoGanho).connect(filtroVento.frequency);
+    const ventoGanho = c.createGain();
+    ventoGanho.gain.value = 0.32;
+    vento.connect(filtroVento).connect(ventoGanho).connect(this.ambGanho);
+    vento.start();
+    lfo.start();
+    this.#atualizarGanhoAmbiente(0.6);
+  }
+
   alternarMudo() {
     this.mudo = !this.mudo;
     if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5 * this.volEfeitos, this.ctx.currentTime, 0.02);
-    if (this.musica) this.musica.muted = this.mudo;
+    this.#atualizarGanhoAmbiente(0.05);
     return this.mudo;
   }
 
@@ -100,7 +143,7 @@ export class Som {
   definirVolumes(musica, efeitos) {
     this.volMusica = musica;
     this.volEfeitos = efeitos;
-    if (this.musica) this.musica.volume = VOLUME_MUSICA * musica;
+    this.#atualizarGanhoAmbiente(0.05);
     if (this.mestre) this.mestre.gain.setTargetAtTime(this.mudo ? 0 : 0.5 * efeitos, this.ctx.currentTime, 0.02);
   }
 
@@ -170,6 +213,8 @@ export class Som {
   apagarVela() { this.#tom(420, 0.35, { tipo: 'triangle', vol: 0.1, ate: 140 }); }
   carga()    { this.#tom(180, 0.9, { tipo: 'sawtooth', vol: 0.12, ate: 520 }); }
   tique()    { this.#tom(1000, 0.05, { tipo: 'square', vol: 0.06 }); }
+  cliqueLanterna()    { this.#tom(1850, 0.035, { tipo: 'triangle', vol: 0.09, ate: 920 }); }
+  cliqueInterruptor() { this.#tom(460, 0.04, { tipo: 'square', vol: 0.08, ate: 210 }); this.#tom(720, 0.045, { tipo: 'triangle', vol: 0.08, atraso: 0.035 }); }
   vitoria()  { this.#sequencia([523, 659, 784, 1047, 1319, 1568], 0.11, { tipo: 'triangle', vol: 0.22 }); }
   derrota()  { this.#sequencia([392, 330, 262, 196], 0.25, { tipo: 'sawtooth', vol: 0.12 }); }
 }

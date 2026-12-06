@@ -296,25 +296,29 @@ export class Zelador extends THREE.Group {
       const piv = new THREE.Group(); piv.rotation.z = i * Math.PI / 3; piv.add(p); turb.add(piv);
     }
     n.add(turb);
-    // lanterna acoplada (com SpotLight)
+    // lanterna acoplada (com SpotLight) — sem castShadow no próprio cano para não gerar auto-sombra
     const l = this.lanterna = grupo('lanterna', [0, 0.075, 0.02]);
-    l.add(malha(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 14), M.preto, [0, 0, 0], [Math.PI / 2, 0, 0]));
-    l.add(malha(new THREE.CylinderGeometry(0.042, 0.03, 0.05, 16), M.metalEsc, [0, 0, 0.1], [Math.PI / 2, 0, 0]));
+    const tuboLant = malha(new THREE.CylinderGeometry(0.028, 0.028, 0.16, 14), M.preto, [0, 0, 0], [Math.PI / 2, 0, 0]);
+    const bocalLant = malha(new THREE.CylinderGeometry(0.042, 0.03, 0.05, 16), M.metalEsc, [0, 0, 0.1], [Math.PI / 2, 0, 0]);
+    tuboLant.castShadow = bocalLant.castShadow = false;
+    l.add(tuboLant, bocalLant);
     this.lente = new THREE.Mesh(new THREE.CircleGeometry(0.036, 20), new THREE.MeshBasicMaterial({ color: 0xfff6d8 }));
     this.lente.position.z = 0.126; l.add(this.lente);
     n.add(l);
 
     // Luz focal: ângulo e alcance vêm de REGRAS (28° e 7,5 m), os mesmos do teste
     // do produto escalar (cos θ ≥ cos 28°). Só mudam juntos, por ajustarCone.
+    // Origem em z = 0 (13 cm atrás da lente) evita que a luz atravesse a parede ao encostar nela.
     const ALCANCE = REGRAS.DIST_MAX, ANGULO = REGRAS.ANGULO_CONE;
     this.intensidadeSpot = 60;
     this.lanternaAcesa = true;   // o Jogo liga/desliga (a SpotLight fica na cena: só a intensidade vai a zero)
-    const spot = this.spot = new THREE.SpotLight(0xfff1d0, this.intensidadeSpot, ALCANCE, ANGULO, 0.35, 1.2);
-    spot.position.set(0, 0, 0.13);
+    const spot = this.spot = new THREE.SpotLight(0xfff1d0, this.intensidadeSpot, ALCANCE + 0.13, ANGULO, 0.35, 1.2);
+    spot.position.set(0, 0, 0);
     spot.castShadow = true;
     spot.shadow.mapSize.set(1024, 1024);
-    spot.shadow.camera.near = 0.1; spot.shadow.camera.far = ALCANCE;
-    spot.shadow.bias = -0.0008;
+    spot.shadow.camera.near = 0.15; spot.shadow.camera.far = ALCANCE + 0.13;
+    spot.shadow.bias = -0.0004;
+    spot.shadow.normalBias = 0.02;
     spot.target.position.set(0, 0, 3);
     l.add(spot, spot.target);
 
@@ -323,13 +327,15 @@ export class Zelador extends THREE.Group {
     this.cone = new THREE.Mesh(
       new THREE.ConeGeometry(raio, ALCANCE, 40, 1, true),
       new THREE.MeshBasicMaterial({
-        color: 0xfff0c0, transparent: true, opacity: 0.07, alphaMap: texturaGradienteCone(),
+        color: 0xfff0c0, transparent: true, opacity: 0.10, alphaMap: texturaGradienteCone(),
         blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
       }));
     this.cone.rotation.x = -Math.PI / 2;      // ponta em -Z, base em +Z
     this.cone.position.z = 0.13 + ALCANCE / 2;
     l.add(this.cone);
 
+    // o conjunto do bocal/lanterna não projeta sombra própria (evita faixa escura do aro na frente do SpotLight)
+    n.traverse((o) => { if (o.isMesh) o.castShadow = false; });
     this.corpo.add(n);
   }
 

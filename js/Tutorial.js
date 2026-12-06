@@ -1,5 +1,5 @@
 // ============================================================================
-// Tutorial.js — "Primeira noite": uma sequência de passos jogáveis. Cada passo
+// Tutorial.js — "Treino": uma sequência de passos jogáveis. Cada passo
 // mostra uma frase curta e só avança quando a ação é feita.
 // ============================================================================
 import { REGRAS as R } from './regras.js';
@@ -82,7 +82,7 @@ export class Tutorial {
     if (this.i >= PASSOS.length) {
       marcarFeito();
       j.recolher(j.chefe);
-      j.hud.dica('Pronto! Você está preparado para a primeira noite.');
+      j.hud.dica('Treino concluído! Você está pronto para a mansão.');
       this.fimEm = R.PAUSA_FIM_TUTORIAL;
       return;
     }

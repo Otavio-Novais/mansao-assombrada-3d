@@ -3,196 +3,403 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Mansão Assombrada Computação Gráfica</title>
-
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Creepster&family=Luckiest+Guy&family=Bangers&display=swap" rel="stylesheet" />
+  <title>Mansão Assombrada 3D</title>
   <style>
+    @font-face {
+      font-family: 'Creepster';
+      src: url('./fonts/creepster.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Luckiest Guy';
+      src: url('./fonts/luckiest-guy.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+    @font-face {
+      font-family: 'Bangers';
+      src: url('./fonts/bangers.woff2') format('woff2');
+      font-weight: 400;
+      font-style: normal;
+      font-display: swap;
+    }
+
     :root {
       --fonte-logo: 'Creepster', 'Luckiest Guy', cursive;
-      --fonte-hud: 'Luckiest Guy', 'Bangers', 'Comic Sans MS', cursive;
+      --fonte-hud: 'Luckiest Guy', 'Bangers', system-ui, sans-serif;
+      --vidro: rgba(12, 6, 16, 0.78);
+      --borda: #7a5a2a;
+      --ouro: #f2d995;
+      --suave: #b9a57c;
+      --verde: #7cff9e;
+      --perigo: #ff5a5a;
     }
+
     html, body { margin: 0; height: 100%; overflow: hidden; background: #05030a; font-family: Georgia, 'Times New Roman', serif; color: #ecdcb4; }
     #app canvas { display: block; }
-    .caixa { position: fixed; background: rgba(12, 6, 16, 0.78); border: 1px solid #7a5a2a; border-radius: 6px; padding: 10px 14px; backdrop-filter: blur(3px); }
-    #titulo { top: 12px; left: 12px; }
-    #titulo h1 { margin: 0; font-family: var(--fonte-logo); font-weight: normal; font-size: 24px; letter-spacing: 1.5px; color: #9cff9e; text-shadow: 0 0 8px rgba(124, 255, 158, 0.6), 2px 2px 0 #1a0a24; }
-    #titulo p { margin: 3px 0 0; font-size: 12px; color: #b9a57c; }
-    #controles { bottom: 12px; left: 12px; font-size: 12px; line-height: 1.55; }
-    /* grade de 4 colunas: tecla | descrição | tecla | descrição.
-       max-content = cada coluna tem só a largura do maior texto dela (tecla colada na descrição) */
-    #controles .atalhos { display: grid; grid-template-columns: repeat(4, max-content); column-gap: 7px; }
-    #controles .atalhos b { color: #f2d995; white-space: nowrap; }
-    #controles .atalhos span { margin-right: 16px; }      /* separa o 1º par do 2º na mesma linha */
-    #controles .nota { margin-top: 5px; padding-top: 4px; border-top: 1px solid rgba(122, 90, 42, 0.5); color: #b9a57c; font-size: 11px; }
-    #controles .nota b { color: #f2d995; }
-    #hud-modo { font-family: var(--fonte-hud); font-size: 11px; letter-spacing: 1px; color: #9cff9e; min-height: 13px; }
-    #status { top: 12px; right: 12px; font-size: 12px; line-height: 1.6; text-align: right; font-family: Consolas, monospace; }
-    #status span { color: #f2d995; }
-    #luzes { bottom: 12px; right: 12px; font-size: 12px; line-height: 1.6; }
-    #luzes b { color: #f2d995; }
-    #luzes .on { color: #9cff9c; } #luzes .off { color: #ff7a7a; }
-    #painel { display: none; top: 118px; right: 12px; max-height: 60vh; overflow: auto; font-size: 11px; font-family: Consolas, monospace; }
-    #painel.visivel { display: block; }
-    #matrizes { display: none; top: 84px; left: 12px; font-size: 12px; font-family: Consolas, monospace; }
-    #matrizes.visivel { display: block; }
-    #matrizes b, #matrizes th { color: #f2d995; }
-    #matrizes .lado { display: flex; gap: 18px; margin: 6px 0; }
-    #matrizes pre { margin: 2px 0 0; font-size: 12px; min-width: 37ch; }
-    #matrizes i { color: #b9a57c; }
-    #matrizes .ok { color: #9cff9c; } #matrizes .erro { color: #ff7a7a; }
-    #matrizes table { border-collapse: collapse; margin-top: 6px; }
-    #matrizes th, #matrizes td { padding: 1px 8px 1px 0; text-align: left; white-space: nowrap; }
-    #painel table { border-collapse: collapse; }
-    #painel th, #painel td { padding: 1px 6px; text-align: right; white-space: pre; }
-    #painel th { color: #f2d995; border-bottom: 1px solid #7a5a2a; }
-    #painel td:first-child, #painel th:first-child { text-align: left; }
-    #painel .legenda { margin-top: 6px; font-size: 11px; }
 
-    /* ---------- jogabilidade: placar, alvo, mensagens e telas ---------- */
-    #placar { top: 12px; left: 50%; transform: translateX(-50%); display: flex; gap: 18px; align-items: center; font-size: 13px; padding: 8px 16px; }
-    #placar .rotulo { display: block; font-family: var(--fonte-hud); font-size: 12px; letter-spacing: 1.5px; color: #b9a57c; }
-    #placar .valor { font-family: var(--fonte-hud); font-size: 26px; color: #f2d995; text-shadow: 2px 2px 0 #1a0a24; }
-    #hud-tempo.alerta { color: #ff5a5a; animation: pisca 0.5s steps(2) infinite; }
+    .caixa { background: var(--vidro); border: 1px solid var(--borda); border-radius: 8px; backdrop-filter: blur(4px); }
+    .oculto { display: none !important; }
+
+    /* ====================================================== HUD GAMEPLAY (H1-H7) */
+    .hud-gameplay { pointer-events: none; user-select: none; }
+
+    /* H1 — Vida, bateria (Noite) e esquiva (topo esquerdo) */
+    #hud-vida-caixa {
+      position: fixed; top: 12px; left: 12px; padding: 10px 14px;
+      display: flex; align-items: center; gap: 14px;
+    }
+    .vida-col { display: flex; flex-direction: column; gap: 4px; }
+    .rotulo-mini { font-family: var(--fonte-hud); font-size: 11px; letter-spacing: 1.4px; color: var(--suave); text-transform: uppercase; line-height: 1; }
+    .barra-vida-wrap { width: 180px; height: 14px; background: #26161d; border: 1px solid var(--borda); border-radius: 4px; overflow: hidden; }
+    .barra-vida-wrap > div { height: 100%; transition: width 0.14s ease-out; }
+    #hud-vida.ok { background: linear-gradient(#74e890, #2f9a4a); }
+    #hud-vida.medio { background: linear-gradient(#ffd35a, #c9921c); }
+    #hud-vida.critico { background: linear-gradient(#ff6a6a, #b02020); }
+    #hud-vida-txt { font-family: Consolas, monospace; font-size: 11px; color: #dcd0b4; letter-spacing: 0.4px; }
+
+    #hud-bateria-linha { margin-top: 3px; display: flex; flex-direction: column; gap: 3px; }
+    .bateria-topo { display: flex; justify-content: space-between; align-items: center; font-family: Consolas, monospace; font-size: 10px; color: var(--suave); }
+    .bateria-topo b { color: var(--ouro); font-weight: normal; }
+    .barra-bat-wrap { width: 180px; height: 6px; background: #22161b; border: 1px solid rgba(122, 90, 42, 0.7); border-radius: 3px; overflow: hidden; }
+    .barra-bat-wrap > div { height: 100%; transition: width 0.12s linear; }
+    #hud-bateria.ok { background: linear-gradient(90deg, #e5b94c, #fff09a); }
+    #hud-bateria.critico { background: linear-gradient(90deg, #b02020, #ff6a6a); }
+
+    .esquiva-col { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    #hud-esquiva-anel {
+      --p: 1;
+      --cor-esq: #7cff9e;
+      width: 40px; height: 40px; border-radius: 50%;
+      background: conic-gradient(var(--cor-esq) calc(var(--p) * 360deg), rgba(255,255,255,0.12) 0);
+      display: flex; align-items: center; justify-content: center;
+      transition: filter 0.15s;
+    }
+    #hud-esquiva-anel.pronta { filter: drop-shadow(0 0 6px rgba(124, 255, 158, 0.55)); }
+    #hud-esquiva-anel:not(.pronta) { --cor-esq: #8a7a5c; }
+    .esquiva-miolo {
+      width: 32px; height: 32px; border-radius: 50%; background: #12081a;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--cor-esq);
+    }
+    .esquiva-miolo svg { width: 16px; height: 16px; }
+    .esquiva-legenda { font-family: Consolas, monospace; font-size: 9px; letter-spacing: 0.9px; color: var(--suave); }
+
+    /* H2 — Tempo / Sala (topo centro) + D1 Selo DEV */
+    #hud-topo-centro {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: flex-start; gap: 10px;
+    }
+    #hud-tempo-caixa {
+      padding: 8px 20px 9px; min-width: 156px; text-align: center;
+      display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    #hud-tempo {
+      font-family: var(--fonte-hud); font-size: 34px; line-height: 1; color: var(--ouro);
+      text-shadow: 2px 2px 0 #1a0a24; letter-spacing: 1px; white-space: nowrap;
+    }
+    #hud-tempo.noite { font-size: 20px; padding: 3px 0; }
+    #hud-tempo.alerta { color: var(--perigo); animation: pisca 0.5s steps(2) infinite; }
     @keyframes pisca { 50% { opacity: 0.35; } }
-    .barra { position: relative; width: 102px; height: 16px; background: #2a1a1f; border: 1px solid #7a5a2a; border-radius: 3px; overflow: hidden; }
-    .barra > div { height: 100%; transition: width 0.15s; }
-    #hud-vida.ok { background: linear-gradient(#6fe08a, #2f9a4a); } #hud-vida.medio { background: linear-gradient(#ffd35a, #c9921c); } #hud-vida.critico { background: linear-gradient(#ff6a6a, #b02020); }
-    #hud-bateria.ok { background: linear-gradient(#ffe98a, #c9a22a); } #hud-bateria.critico { background: linear-gradient(#ff6a6a, #b02020); }
-    #placar .oculto { display: none; }
-    .barra span { position: absolute; inset: 0; text-align: center; font-size: 11px; line-height: 16px; font-family: Consolas, monospace; color: #fff; text-shadow: 0 0 3px #000; }
-    .icone { display: inline-block; width: 16px; height: 16px; margin-right: 3px; opacity: 0.35; vertical-align: middle; }
+    #hud-tempo-barra-wrap { width: 132px; height: 5px; background: #26161d; border-radius: 3px; overflow: hidden; }
+    #hud-tempo-barra { height: 100%; background: linear-gradient(90deg, #b88c3a, #f2d995); transition: width 0.12s linear; }
+    #hud-tempo-barra.alerta { background: var(--perigo); }
+    #hud-noite-progresso { display: flex; gap: 5px; align-items: center; margin: 2px 0; }
+    .sala-ponto { width: 7px; height: 7px; border-radius: 50%; background: rgba(236, 220, 180, 0.18); border: 1px solid rgba(122, 90, 42, 0.65); }
+    .sala-ponto.feita { background: var(--verde); border-color: var(--verde); }
+    .sala-ponto.atual { background: var(--ouro); border-color: #fff; box-shadow: 0 0 6px var(--ouro); transform: scale(1.25); }
+    #hud-tempo-rotulo { font-family: Consolas, monospace; font-size: 10px; letter-spacing: 1.5px; color: var(--suave); text-transform: uppercase; }
+
+    /* D1 — Selo DEV */
+    #dev-selo {
+      margin-top: 8px; padding: 3px 8px; border-radius: 4px;
+      background: #a82020; border: 1px solid #ff7a7a; color: #fff;
+      font-family: Consolas, monospace; font-size: 11px; font-weight: bold; letter-spacing: 1.4px;
+      box-shadow: 0 0 10px rgba(255, 64, 64, 0.35);
+    }
+
+    /* H3 — Pontos, fantasmas da sala e mini-feed de eventos (topo direito) */
+    #hud-pontos-caixa {
+      position: fixed; top: 12px; right: 16px; text-align: right;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 4px;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9), 0 0 2px #000;
+    }
+    #hud-pontos { font-family: var(--fonte-hud); font-size: 32px; line-height: 1; color: var(--ouro); letter-spacing: 1px; }
+    #hud-capturas { display: flex; align-items: center; justify-content: flex-end; gap: 3px; margin-top: 2px; }
+    .icone { display: inline-block; width: 16px; height: 16px; opacity: 0.35; vertical-align: middle; }
     .icone svg { width: 100%; height: 100%; display: block; }
     .icone.ativo { opacity: 1; filter: drop-shadow(0 0 4px var(--c)); }
     .icone.preso { opacity: 1; filter: drop-shadow(0 0 6px var(--c)); }
-    .icone.chefe { width: 22px; height: 22px; }
-    #hud-capturas small { color: #b9a57c; margin-left: 4px; }
-    #hud-esquiva { font-size: 11px; color: #8a7a5c; margin-top: 3px; } #hud-esquiva.pronta { color: #9cff9c; }
-    #alvo { bottom: 90px; left: 50%; transform: translateX(-50%); width: 300px; text-align: center; font-size: 13px; opacity: 0; transition: opacity 0.2s; }
-    #alvo .barra { width: 100%; margin-top: 5px; }
-    #mensagem { position: fixed; top: 26%; left: 0; right: 0; text-align: center; font-family: var(--fonte-hud); letter-spacing: 1px; font-size: 32px; color: #f2d995; text-shadow: 0 0 12px #000, 0 0 4px #000; pointer-events: none; opacity: 0; transform: scale(0.9); transition: opacity 0.25s, transform 0.25s; }
+    .icone.chefe { width: 20px; height: 20px; }
+    #hud-capturas small { font-family: Consolas, monospace; font-size: 12px; color: var(--suave); margin-left: 5px; }
+    #hud-eventos { margin-top: 6px; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; min-height: 36px; }
+    .hud-evento { font-family: Consolas, monospace; font-size: 12px; color: #dcd0b4; transition: opacity 0.25s; }
+    .hud-evento.pontos { color: var(--verde); }
+    .hud-evento.dano { color: #ff7a7a; }
+
+    /* H4 — Alvo no mundo (cantoneiras + barra curta de HP sobre o fantasma) */
+    #alvo-mundo {
+      position: fixed; display: none; pointer-events: none;
+      transform: translate(-50%, -50%);
+      --c: #7cff9e;
+    }
+    #alvo-mundo.atordoado { --c: #ffe45c; }
+    #alvo-mundo .alvo-cabeca {
+      position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 3px; white-space: nowrap;
+      text-shadow: 0 1px 4px #000;
+    }
+    #alvo-mundo-nome { font-family: Consolas, monospace; font-size: 11px; letter-spacing: 1px; color: #f6ead0; text-transform: uppercase; }
+    .alvo-barra-wrap { width: 104px; height: 6px; background: rgba(16, 8, 22, 0.85); border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 3px; overflow: hidden; }
+    #alvo-mundo-hp { height: 100%; width: 100%; background: var(--c); transition: width 0.08s linear; }
+    #alvo-mundo .canto {
+      position: absolute; width: 16px; height: 16px; border-color: var(--c); border-style: solid; border-width: 0;
+      filter: drop-shadow(0 0 4px var(--c));
+    }
+    #alvo-mundo .canto.tl { top: 0; left: 0; border-top-width: 2px; border-left-width: 2px; }
+    #alvo-mundo .canto.tr { top: 0; right: 0; border-top-width: 2px; border-right-width: 2px; }
+    #alvo-mundo .canto.bl { bottom: 0; left: 0; border-bottom-width: 2px; border-left-width: 2px; }
+    #alvo-mundo .canto.br { bottom: 0; right: 0; border-bottom-width: 2px; border-right-width: 2px; }
+
+    /* H6 — Setas de borda com ícone da forma dentro */
+    .seta-borda {
+      position: fixed; display: none; width: 38px; height: 38px; pointer-events: none;
+      transform: translate(-50%, -50%);
+      filter: drop-shadow(0 0 6px var(--c, #fff));
+      animation: respira 0.8s ease-in-out infinite;
+    }
+    .seta-borda .seta-ponta { position: absolute; inset: 0; }
+    .seta-borda .seta-forma {
+      position: absolute; width: 13px; height: 13px; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+    }
+
+    /* H7 — Faixa de dica contextual / tutorial no rodapé */
+    #dica {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      padding: 6px 14px; border-radius: 6px;
+      background: rgba(12, 6, 16, 0.72); border: 1px solid rgba(122, 90, 42, 0.55);
+      font-family: Consolas, monospace; font-size: 13px; color: #f2e8cf;
+      text-shadow: 0 1px 4px #000; white-space: nowrap; max-width: 90vw;
+      pointer-events: none; opacity: 0; transition: opacity 0.25s, bottom 0.2s;
+    }
+    #dica.visivel { opacity: 1; }
+    #dica kbd {
+      display: inline-block; padding: 1px 6px; margin: 0 2px; border-radius: 4px;
+      background: #1f122a; border: 1px solid var(--ouro); color: var(--ouro);
+      font-family: Consolas, monospace; font-size: 12px; font-weight: bold;
+    }
+    body.dev-ativo:not(.sem-paineis) #dica { bottom: 42px; }
+
+    /* Mensagens grandes (topo 12%) e vinheta direcional */
+    #mensagem {
+      position: fixed; top: 12%; left: 0; right: 0; text-align: center;
+      font-family: var(--fonte-hud); letter-spacing: 1px; font-size: 30px; color: var(--ouro);
+      text-shadow: 0 0 12px #000, 0 2px 4px #000; pointer-events: none;
+      opacity: 0; transform: scale(0.92); transition: opacity 0.22s, transform 0.22s;
+    }
     #mensagem.visivel { opacity: 1; transform: scale(1); }
-    #mensagem.dano { color: #ff6a6a; } #mensagem.pontos { color: #9cff9c; } #mensagem.chefe { color: #ff4040; font-family: var(--fonte-logo); font-size: 52px; letter-spacing: 3px; }
-    #vinheta { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(255,0,0,0) 45%, rgba(200,0,0,0.65) 100%); }
-    #tela { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 3, 10, 0.62); cursor: pointer; }
+    #mensagem.dano { color: #ff6a6a; }
+    #mensagem.pontos { color: var(--verde); }
+    #mensagem.chefe { color: #ff4040; font-family: var(--fonte-logo); font-size: 48px; letter-spacing: 3px; }
+
+    #vinheta {
+      position: fixed; inset: 0; pointer-events: none; opacity: 0;
+      --vx: 50%; --vy: 50%;
+      background: radial-gradient(ellipse at var(--vx) var(--vy), rgba(255,0,0,0) 38%, rgba(210,0,0,0.72) 100%);
+    }
+    #transicao { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 40; }
+
+    /* ====================================================== HUD DEV (D1-D5) */
+    body:not(.dev-ativo) .so-dev { display: none !important; }
+    body.sem-paineis .painel-dev { display: none !important; }
+
+    /* D2 — Painel único com abas à esquerda */
+    #dev-painel {
+      position: fixed; top: 102px; left: 12px; width: 356px; max-height: calc(100vh - 150px);
+      display: flex; flex-direction: column; overflow: hidden;
+      font-family: Consolas, monospace; font-size: 11px; color: #e2d6bc; z-index: 15;
+    }
+    #dev-abas { display: flex; gap: 4px; padding: 8px 8px 6px; border-bottom: 1px solid rgba(122, 90, 42, 0.55); flex-wrap: wrap; }
+    #dev-abas button {
+      background: #1a1024; color: var(--suave); border: 1px solid rgba(122, 90, 42, 0.6); border-radius: 4px;
+      padding: 3px 8px; font-family: Consolas, monospace; font-size: 11px; cursor: pointer;
+    }
+    #dev-abas button:hover { color: var(--ouro); border-color: var(--ouro); }
+    #dev-abas button.ativa { background: var(--ouro); color: #160c1f; border-color: var(--ouro); font-weight: bold; }
+    #dev-painel-corpo { padding: 8px 10px 10px; overflow: auto; line-height: 1.5; }
+    #dev-painel-corpo table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+    #dev-painel-corpo th, #dev-painel-corpo td { padding: 2px 4px; text-align: left; white-space: nowrap; }
+    #dev-painel-corpo th { color: var(--suave); font-weight: normal; border-bottom: 1px solid rgba(122, 90, 42, 0.4); }
+    #dev-painel-corpo .num { text-align: right; }
+    #dev-painel-corpo .secao { margin-top: 8px; padding-top: 6px; border-top: 1px solid rgba(122, 90, 42, 0.35); }
+    #dev-painel-corpo .secao-titulo { color: var(--ouro); font-weight: bold; margin-bottom: 3px; }
+    #dev-painel-corpo .on { color: #9cff9c; }
+    #dev-painel-corpo .off { color: #ff7a7a; }
+    #dev-painel-corpo .dim { color: #8c7e65; }
+    #dev-painel-corpo .tensao-barra { height: 6px; background: #26161d; border: 1px solid var(--borda); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+    #dev-painel-corpo .tensao-barra > div { height: 100%; background: var(--verde); }
+    #dev-painel-corpo .dev-btn-luz {
+      display: block; width: 100%; text-align: left; background: none; border: none; padding: 2px 0;
+      font: inherit; cursor: pointer;
+    }
+    #dev-painel-corpo .dev-btn-luz:hover { text-decoration: underline; }
+    #dev-painel-corpo .lado { display: flex; flex-direction: column; gap: 6px; margin: 4px 0; }
+    #dev-painel-corpo pre { margin: 2px 0 0; font-size: 10px; overflow-x: auto; }
+    #dev-painel-corpo .fps-linha { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+
+    /* D3 — Rótulos no mundo (com H) */
+    .dev-rotulo {
+      position: fixed; display: none; pointer-events: none; z-index: 12;
+      padding: 4px 8px; border-left: 2px solid var(--c, #7cff9e);
+      background: rgba(10, 5, 16, 0.82); border-radius: 0 4px 4px 0;
+      font-family: Consolas, monospace; font-size: 11px; line-height: 1.35; color: #e8dec4;
+      white-space: nowrap;
+    }
+
+    /* D5 — Faixa de atalhos no rodapé */
+    #dev-atalhos {
+      position: fixed; left: 0; right: 0; bottom: 0; height: 30px; z-index: 15;
+      background: rgba(10, 5, 16, 0.86); border-top: 1px solid rgba(122, 90, 42, 0.65);
+      display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+      font-family: Consolas, monospace; font-size: 11px; color: var(--suave); white-space: nowrap; overflow: hidden;
+    }
+    #dev-atalhos b { color: var(--ouro); margin-left: 8px; }
+    #dev-atalhos .dev-tag { color: #ff7a7a; font-weight: bold; margin-right: 4px; }
+
+    /* ====================================================== TELAS (MENU, PAUSA, FIM) */
+    #tela { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(5, 3, 10, 0.68); cursor: pointer; z-index: 30; }
     #tela.visivel { display: flex; }
-    #tela .cartao { max-width: 760px; background: rgba(14, 7, 20, 0.94); border: 1px solid #7a5a2a; border-radius: 10px; padding: 22px 30px; text-align: center; box-shadow: 0 0 40px rgba(124, 255, 158, 0.12); }
-    #tela h2 { margin: 0 0 8px; font-family: var(--fonte-logo); font-weight: normal; font-size: 52px; color: #f2d995; letter-spacing: 2px; text-shadow: 3px 3px 0 #1a0a24; }
-    #tela h3, #tela .acao, #tela .recorde, #alvo, #tela table.placar tr.total td { font-family: var(--fonte-hud); letter-spacing: 0.5px; font-weight: normal; }
-    /* logo do menu (texto). Para usar uma imagem: defina LOGO_PNG em js/Hud.js */
-    .logo { line-height: 0.9; margin-bottom: 10px; font-family: var(--fonte-logo); color: #9cff9e;
+    #tela .cartao { max-width: 820px; max-height: 92vh; overflow: auto; background: rgba(14, 7, 20, 0.95); border: 1px solid var(--borda); border-radius: 10px; padding: 22px 30px; text-align: center; box-shadow: 0 0 40px rgba(124, 255, 158, 0.12); }
+    #tela h2 { margin: 0 0 8px; font-family: var(--fonte-logo); font-weight: normal; font-size: 52px; color: var(--ouro); letter-spacing: 2px; text-shadow: 3px 3px 0 #1a0a24; }
+    #tela h3, #tela .acao, #tela .recorde, #tela table.placar tr.total td { font-family: var(--fonte-hud); letter-spacing: 0.5px; font-weight: normal; }
+    .logo { line-height: 0.9; margin-bottom: 10px; font-family: var(--fonte-logo); color: var(--verde);
             text-shadow: 0 0 14px rgba(124, 255, 158, 0.7), 4px 4px 0 #1a0a24; transform: rotate(-2deg); }
     .logo .l1 { display: block; font-size: 48px; letter-spacing: 4px; }
     .logo .l2 { display: block; font-size: 76px; letter-spacing: 2px; color: #c9ffb0; }
-    .logo .l3 { display: inline-block; font-family: var(--fonte-hud); font-size: 30px; color: #f2d995; text-shadow: 3px 3px 0 #1a0a24; transform: rotate(6deg); }
+    .logo .l3 { display: inline-block; font-family: var(--fonte-hud); font-size: 30px; color: var(--ouro); text-shadow: 3px 3px 0 #1a0a24; transform: rotate(6deg); }
     .logo-img { max-width: 520px; max-height: 210px; margin-bottom: 8px; }
     #tela h2.vitoria { color: #9cff9c; } #tela h2.derrota { color: #ff7a7a; }
-    #tela h3 { margin: 10px 0 4px; font-size: 14px; color: #f2d995; text-align: left; }
+    #tela h3 { margin: 10px 0 4px; font-size: 14px; color: var(--ouro); text-align: left; }
     #tela .sub { color: #cdbb94; font-size: 14px; line-height: 1.5; }
-    #tela .colunas { display: flex; gap: 26px; text-align: left; font-size: 13px; line-height: 1.5; }
-    #tela .colunas > div { flex: 1; } #tela ol { margin: 0; padding-left: 18px; }
-    #tela table.teclas td { padding: 1px 8px 1px 0; } #tela table.teclas td:first-child { color: #f2d995; white-space: nowrap; }
+    #tela .colunas { display: flex; gap: 22px; text-align: left; font-size: 13px; line-height: 1.5; flex-wrap: wrap; }
+    #tela .colunas > div { flex: 1; min-width: 210px; }
+    #tela ol, #tela ul { margin: 0; padding-left: 18px; }
+    #tela .lista-fantasmas { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
+    #tela .lista-fantasmas li { display: flex; align-items: flex-start; gap: 8px; }
+    #tela .lista-fantasmas .icone { flex: 0 0 16px; margin-top: 2px; opacity: 1; }
+    #tela table.teclas td { padding: 1px 8px 1px 0; } #tela table.teclas td:first-child { color: var(--ouro); white-space: nowrap; }
     #tela table.placar { margin: 10px auto; border-collapse: collapse; font-size: 15px; min-width: 380px; }
     #tela table.placar td { padding: 4px 10px; border-bottom: 1px solid #3a2a1a; text-align: right; } #tela table.placar td:first-child { text-align: left; }
-    #tela table.placar tr.total td { font-size: 20px; color: #f2d995; border-bottom: none; }
+    #tela table.placar tr.total td { font-size: 20px; color: var(--ouro); border-bottom: none; }
     #tela .botoes { display: flex; gap: 12px; justify-content: center; margin: 16px 0 6px; flex-wrap: wrap; }
-    #tela button { font-family: var(--fonte-hud); font-size: 17px; color: #f2d995; background: #1d1028; border: 1px solid #7a5a2a; border-radius: 8px; padding: 10px 18px; cursor: pointer; min-width: 170px; }
+    #tela button { font-family: var(--fonte-hud); font-size: 17px; color: var(--ouro); background: #1d1028; border: 1px solid var(--borda); border-radius: 8px; padding: 10px 18px; cursor: pointer; min-width: 164px; }
     #tela button small { display: block; font-family: inherit; font-size: 11px; color: #cdbb94; margin-top: 2px; }
-    #tela button:hover, #tela button:focus-visible { background: #2c1840; outline: 2px solid #f2d995; }
-    #tela button.destaque { border-color: #7cff9e; box-shadow: 0 0 14px rgba(124, 255, 158, 0.45); animation: respira 1.6s ease-in-out infinite; }
-    #tela details { margin-top: 10px; text-align: left; } #tela summary { cursor: pointer; color: #f2d995; font-family: var(--fonte-hud); text-align: center; }
+    #tela button:hover, #tela button:focus-visible { background: #2c1840; outline: 2px solid var(--ouro); }
+    #tela button.destaque { border-color: var(--verde); box-shadow: 0 0 14px rgba(124, 255, 158, 0.45); animation: respira 1.6s ease-in-out infinite; }
+    #tela details { margin-top: 10px; text-align: left; } #tela summary { cursor: pointer; color: var(--ouro); font-family: var(--fonte-hud); text-align: center; }
     #tela .opcoes { display: flex; flex-direction: column; gap: 12px; text-align: left; margin: 12px auto; max-width: 460px; color: #e6d6b0; }
     #tela .opcoes small { display: block; color: #a89670; margin-left: 24px; }
-    #tela .opcoes select { margin-left: 10px; background: #1d1028; color: #f2d995; border: 1px solid #7a5a2a; padding: 3px; }
+    #tela .opcoes select { margin-left: 10px; background: #1d1028; color: var(--ouro); border: 1px solid var(--borda); padding: 3px; }
     #tela .opcoes input[type=range] { width: 220px; vertical-align: middle; margin-left: 10px; }
     #tela table.controles button.tecla { min-width: 150px; padding: 4px 10px; font-size: 14px; }
     #tela .erro { color: #ff8a7a; }
+    #tela .aviso-pausa { color: #ffd35a; font-family: var(--fonte-hud); font-size: 16px; margin: 8px 0; }
     #tela button[disabled] { opacity: 0.4; cursor: default; }
     #tela table.oficina td { padding: 6px 10px; }
-    #tutorial { position: fixed; bottom: 14%; left: 0; right: 0; text-align: center; font-family: var(--fonte-hud); font-size: 26px; color: #f2f2d8; text-shadow: 0 0 10px #000, 0 0 3px #000; pointer-events: none; opacity: 0; transition: opacity 0.3s; }
-    #tutorial.visivel { opacity: 1; }
-    #transicao { position: fixed; inset: 0; background: #000; opacity: 0; pointer-events: none; }
-    .seta-borda { position: fixed; display: none; width: 0; height: 0; pointer-events: none; border-top: 14px solid transparent; border-bottom: 14px solid transparent; border-left: 26px solid var(--c, #fff); filter: drop-shadow(0 0 6px var(--c, #fff)); animation: respira 0.8s ease-in-out infinite; }
-    #tela .recorde { color: #f2d995; }
-    #tela .nota { display: inline-block; vertical-align: middle; margin-right: 14px; font-family: var(--fonte-hud); font-size: 54px; line-height: 1; color: #f2d995; text-shadow: 0 0 16px currentColor; }
-    #tela .nota-S { color: #ffe27a; } #tela .nota-A { color: #7cff9e; } #tela .nota-B { color: #6fb6ff; } #tela .nota-C { color: #c47bff; } #tela .nota-D { color: #a89670; } #tela .acao { margin-top: 14px; font-size: 16px; animation: respira 1.6s ease-in-out infinite; }
+    #tela .recorde { color: var(--ouro); }
+    #tela .nota-bloco { margin: 4px 0 8px; }
+    #tela .nota { display: inline-block; vertical-align: middle; font-family: var(--fonte-hud); font-size: 68px; line-height: 1; color: var(--ouro); text-shadow: 0 0 20px currentColor; }
+    #tela .nota-S { color: #ffe27a; } #tela .nota-A { color: #7cff9e; } #tela .nota-B { color: #6fb6ff; } #tela .nota-C { color: #c47bff; } #tela .nota-D { color: #a89670; }
+    #tela .acao { margin-top: 14px; font-size: 16px; animation: respira 1.6s ease-in-out infinite; }
+    #tela .pausa-controles { margin: 12px auto 6px; padding: 10px 14px; border: 1px solid rgba(122, 90, 42, 0.45); border-radius: 6px; background: rgba(24, 12, 34, 0.6); font-size: 12px; display: inline-block; text-align: left; }
     @keyframes respira { 50% { opacity: 0.45; } }
-    body.sem-dev #status, body.sem-dev #luzes, body.sem-dev #painel, body.sem-dev #matrizes, body.sem-dev #controles { display: none !important; }
-    body.sem-paineis #status, body.sem-paineis #luzes, body.sem-paineis #matrizes, body.sem-paineis #controles, body.sem-paineis #titulo { display: none; }
     .x { color: #ff5555; } .y { color: #55ff55; } .z { color: #5599ff; }
   </style>
-  <!-- Three.js r186 via CDN (módulos ES) -->
 </head>
 <body>
   <div id="app"></div>
 
-  <div id="titulo" class="caixa">
-    <h1>Mansão Assombrada Computação Gráfica</h1>
-    <p>Jogabilidade, interação e pontuação · Three.js r186</p>
+  <!-- H1: Vida, bateria (Noite) e esquiva -->
+  <div id="hud-vida-caixa" class="caixa hud-gameplay">
+    <div class="vida-col">
+      <span class="rotulo-mini">VIDA</span>
+      <div class="barra-vida-wrap"><div id="hud-vida" class="ok" style="width:100%"></div></div>
+      <span id="hud-vida-txt">100 / 100</span>
+      <div id="hud-bateria-linha" class="oculto">
+        <div class="bateria-topo"><span>BATERIA</span><b id="hud-bateria-txt">100</b></div>
+        <div class="barra-bat-wrap"><div id="hud-bateria" class="ok" style="width:100%"></div></div>
+      </div>
+    </div>
+    <div class="esquiva-col">
+      <div id="hud-esquiva-anel" class="pronta">
+        <div class="esquiva-miolo">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 19V5M6 11l6-6 6 6" />
+          </svg>
+        </div>
+      </div>
+      <span class="esquiva-legenda">ESQUIVA</span>
+    </div>
   </div>
 
-  <div id="placar" class="caixa">
-    <div><span class="rotulo">PONTOS</span><span class="valor" id="hud-pontos">0</span></div>
-    <div><span class="rotulo">TEMPO</span><span class="valor"><span id="hud-tempo">1:00</span></span><div id="hud-modo"></div></div>
+  <!-- H2: Tempo / Sala + D1: Selo DEV -->
+  <div id="hud-topo-centro" class="hud-gameplay">
+    <div id="hud-tempo-caixa" class="caixa">
+      <div id="hud-tempo">1:00</div>
+      <div id="hud-tempo-barra-wrap"><div id="hud-tempo-barra" style="width:100%"></div></div>
+      <div id="hud-noite-progresso" class="oculto"></div>
+      <div id="hud-tempo-rotulo">DESAFIO RÁPIDO</div>
+    </div>
+    <div id="dev-selo" class="so-dev">DEV</div>
+  </div>
+
+  <!-- H3: Pontos, fantasmas da sala e mini-feed -->
+  <div id="hud-pontos-caixa" class="hud-gameplay">
+    <span class="rotulo-mini">PONTOS</span>
+    <div id="hud-pontos">0</div>
+    <div id="hud-capturas"></div>
+    <div id="hud-eventos"></div>
+  </div>
+
+  <!-- H4: Alvo no mundo (cantoneiras + HP sobre o fantasma no cone) -->
+  <div id="alvo-mundo">
+    <div class="alvo-cabeca">
+      <span id="alvo-mundo-nome">CAÇADOR · 100%</span>
+      <div class="alvo-barra-wrap"><div id="alvo-mundo-hp"></div></div>
+    </div>
+    <span class="canto tl"></span><span class="canto tr"></span>
+    <span class="canto bl"></span><span class="canto br"></span>
+  </div>
+
+  <!-- D2: Painel DEV unificado com abas -->
+  <div id="dev-painel" class="caixa so-dev painel-dev">
+    <div id="dev-abas">
+      <button data-aba="fantasmas" class="ativa">Fantasmas</button>
+      <button data-aba="luzes">Luzes</button>
+      <button data-aba="camera">Câmera</button>
+      <button data-aba="texturas">Texturas</button>
+      <button data-aba="matrizes">Matrizes</button>
+    </div>
+    <div id="dev-painel-corpo"></div>
+  </div>
+
+  <!-- D5: Faixa de atalhos DEV no rodapé -->
+  <div id="dev-atalhos" class="so-dev painel-dev">
     <div>
-      <span class="rotulo">VIDA</span>
-      <div class="barra"><div id="hud-vida" class="ok" style="width:100%"></div><span id="hud-vida-txt">100 / 100</span></div>
-      <div id="hud-esquiva" class="pronta">Esquiva [Shift]: pronta</div>
+      <span class="dev-tag">[ ` ] DEV</span>
+      <b>1–5</b> luzes <b>H</b> eixos/cone <b>U</b> UV <b>R</b> relevo <b>M</b> matrizes <b>C</b> câmera <b>P/O</b> FOV/orto <b>Tab</b> abas <b>I</b> esconder
     </div>
-    <div id="hud-bateria-caixa" class="oculto">
-      <span class="rotulo">BATERIA</span>
-      <div class="barra"><div id="hud-bateria" class="ok" style="width:100%"></div><span id="hud-bateria-txt">100</span></div>
-    </div>
-    <div><span class="rotulo">FANTASMAS</span><div id="hud-capturas"></div></div>
-  </div>
-
-  <div id="alvo" class="caixa">
-    <span id="alvo-nome">—</span>
-    <div class="barra"><div id="alvo-hp" style="width:100%"></div><span id="alvo-txt">100%</span></div>
+    <div id="dev-status-cam">3ª pessoa · perspectiva 60°</div>
   </div>
 
   <div id="vinheta"></div>
   <div id="mensagem"></div>
-  <div id="tutorial"></div>
+  <div id="dica"></div>
   <div id="transicao"></div>
-
-  <div id="status" class="caixa">
-    Câmera: <span id="hud-camera">—</span> · Projeção: <span id="hud-fov">perspectiva 60°</span><br />
-    Texturas: <span id="hud-texturas">—</span><br />
-    Zelador (X, Y, Z): <span id="hud-pos">—</span><br />
-    FPS: <span id="hud-fps">—</span>
-  </div>
-
-  <div id="luzes" class="caixa"><b>Luzes</b> (teclas 1–5)<br /><div id="hud-luzes"></div></div>
-
-  <div id="painel" class="caixa">
-    <table>
-      <thead><tr><th>Objeto</th><th>X</th><th>Y</th><th>Z</th><th>direção</th><th>esc.</th></tr></thead>
-      <tbody id="painel-corpo"></tbody>
-    </table>
-    <div class="legenda">Eixos do mapa: <span class="x">X = Leste</span> · <span class="y">Y = Norte</span> · <span class="z">Z = altura</span> · grade de 1 m<br />
-      Direção: 0° = Leste (+X), 90° = Norte (+Y), sentido anti-horário</div>
-  </div>
-
-  <div id="matrizes" class="caixa"></div>
-
-  <div id="controles" class="caixa">
-    <div class="atalhos">
-      <b>W A S D</b><span>mover</span>               <b>Mouse · Q E</b><span>mirar</span>
-      <b>Clique · Espaço</b><span>aspirador</span>   <b>Shift</b><span>esquiva</span>
-      <b>Enter</b><span>começar / reiniciar</span>   <b>Esc</b><span>pausa</span>
-      <b>B</b><span>modo Sandbox</span>              <b>N</b><span>som</span>
-      <b>C</b><span>trocar câmera</span>             <b>P</b><span>FOV 60 / 100 / 30°</span>
-      <b>1–5</b><span>ligar/desligar luzes</span>    <b>H</b><span>eixos, grade e colisores</span>
-      <b>U</b><span>grade UV</span>                  <b>R</b><span>relevo</span>
-      <b>X</b><span>exportar texturas</span>         <b>I</b><span>ocultar painéis</span>
-      <b>O</b><span>projeção ortográfica</span>   <b>M</b><span>matrizes de projeção</span>
-    </div>
-    <div class="nota"><b>Topo e livre:</b> W A S D seguem a tela, a mira segue o cursor · <b>livre:</b> botão direito gira, roda = zoom</div>
-    <div class="nota"><b>Sandbox:</b> J chama o Chefe · F congela os fantasmas · Backspace (na pausa) volta ao menu</div>
-  </div>
-
   <div id="tela"><div class="cartao" id="tela-conteudo"></div></div>
 
   <script type="module" src="./js/main.js"></script>

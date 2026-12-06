@@ -176,13 +176,13 @@ export function criarSala(cfg, luzes) {
 
   // =============================================================== PISO/TETO
   const piso = malha(new THREE.PlaneGeometry(LARG, PROF),
-    T.materialTexturizado(T.comRepeticao(tex.piso, LARG * 0.3, PROF * 0.3), { roughness: 0.78, relevo: 2 }),
+    T.materialTexturizado(T.comRepeticao(tex.piso, LARG * 0.3, PROF * 0.3), { roughness: 0.78, relevo: 0.85 }),
     [0, 0, 0], [-Math.PI / 2, 0, 0], [1, 1, 1], false);
   piso.name = 'Piso';
   sala.add(piso);
 
   const teto = malha(new THREE.PlaneGeometry(LARG, PROF),
-    T.materialTexturizado(T.comRepeticao(tex.teto, LARG * 0.25, PROF * 0.25), { roughness: 0.9, relevo: 1 }),
+    T.materialTexturizado(T.comRepeticao(tex.teto, LARG * 0.25, PROF * 0.25), { roughness: 0.9, relevo: 0.5 }),
     [0, ALTURA, 0], [Math.PI / 2, 0, 0], [1, 1, 1], false);
   teto.name = 'Teto';
   sala.add(teto);
@@ -250,11 +250,11 @@ export function criarSala(cfg, luzes) {
 
   // tomadas (Noite): recarregam a bateria da lanterna com o zelador parado em frente
   const tomadas = (cfg.tomadas ?? []).map((d) => {
-    const tomada = criarTomada();
+    const tomada = criarTomada(animaveis);
     tomada.position.set(d.x, 0, 0);
     paredes[d.parede].add(tomada);
     registro.push({ obj: tomada, nome: `Tomada (${PAREDES[d.parede].nome})` });
-    return { obj: tomada, parede: paredes[d.parede], indicador: tomada.userData.indicador };
+    return { obj: tomada, parede: paredes[d.parede], indicador: tomada.userData.indicador, definirEstado: tomada.userData.definirEstado };
   });
 
   // =============================================================== MOBÍLIA
@@ -335,7 +335,7 @@ export function criarSala(cfg, luzes) {
     },
     // empurra o ponto p (zelador de raio `raio`) para fora das paredes e da mobília
     colidir(p, raio) {
-      const L = s.limites, m = raio + 0.08;
+      const L = s.limites, m = raio + 0.16;   // folga evita que o bocal/lanterna atravesse a parede e o lambril
       p.x = THREE.MathUtils.clamp(p.x, L.minX + m, L.maxX - m);
       p.z = THREE.MathUtils.clamp(p.z, L.minZ + m, L.maxZ - m);
       for (const c of colisores) {
@@ -366,7 +366,7 @@ export function criarSala(cfg, luzes) {
         o.geometry?.dispose();
         for (const m of [].concat(o.material ?? [])) {
           if (COMPARTILHADOS.has(m)) continue;
-          for (const v of Object.values(m)) if (v?.isTexture) v.dispose();
+          for (const v of Object.values(m)) if (v?.isTexture && v !== TEX_HALO_TOMADA) v.dispose();
           m.dispose();
         }
       });
@@ -390,12 +390,12 @@ function criarParede(comp, tex) {
   const ALT_LAMBRIL = 1.2;
   // papel de parede (parte superior) — repetição proporcional ao tamanho real
   const papel = malha(new THREE.PlaneGeometry(comp, ALTURA - ALT_LAMBRIL),
-    T.materialTexturizado(T.comRepeticao(tex.papel, comp / 1.6, (ALTURA - ALT_LAMBRIL) / 3.2), { roughness: 0.85, relevo: 1 }),
+    T.materialTexturizado(T.comRepeticao(tex.papel, comp / 1.6, (ALTURA - ALT_LAMBRIL) / 3.2), { roughness: 0.85, relevo: 0.35 }),
     [0, ALT_LAMBRIL + (ALTURA - ALT_LAMBRIL) / 2, 0], [0, 0, 0], [1, 1, 1], false);
   g.add(papel);
   // lambril de madeira entalhada (parte inferior)
   g.add(malha(new THREE.PlaneGeometry(comp, ALT_LAMBRIL),
-    T.materialTexturizado(T.comRepeticao(tex.lambril, Math.round(comp / 2.5), 1), { roughness: 0.6, relevo: 2 }),
+    T.materialTexturizado(T.comRepeticao(tex.lambril, Math.round(comp / 2.5), 1), { roughness: 0.6, relevo: 0.55 }),
     [0, ALT_LAMBRIL / 2, 0.03], [0, 0, 0], [1, 1, 1], false));
   // rodapé, guarnição do lambril e sanca (molduras em caixa)
   g.add(malha(new THREE.BoxGeometry(comp, 0.18, 0.06), madeiraEscura, [0, 0.09, 0.05], [0, 0, 0], [1, 1, 1], false));
@@ -526,16 +526,77 @@ function criarInterruptor() {
 }
 
 // =================================================================== TOMADA
-// Espelho de latão com dois furos e um indicador (vermelho apagado; verde ao recarregar)
-function criarTomada() {
+// Textura radial suave (compartilhada) para o halo luminoso da tomada
+const TEX_HALO_TOMADA = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(64, 64, 4, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(255,255,255,0.95)');
+  gr.addColorStop(0.35, 'rgba(255,255,255,0.42)');
+  gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
+
+// Estação de tomada vitoriana com placa luminosa, símbolo de raio, halo pulsante e zona no chão
+function criarTomada(animaveis) {
   const g = new THREE.Group(); g.name = 'Tomada';
-  g.add(malha(new THREE.BoxGeometry(0.16, 0.24, 0.03), latao, [0, 0.5, 0.05], [0, 0, 0], [1, 1, 1], false));
-  for (const x of [-0.035, 0.035])
-    g.add(malha(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), new THREE.MeshBasicMaterial({ color: 0x050505 }),
-      [x, 0.48, 0.066], [Math.PI / 2, 0, 0], [1, 1, 1], false));
-  const indicador = new THREE.MeshBasicMaterial({ color: 0x5a1010 });
-  g.add(malha(new THREE.SphereGeometry(0.018, 10, 8), indicador, [0, 0.58, 0.07], [0, 0, 0], [1, 1, 1], false));
+  const Y = 0.95;   // altura legível em 3ª pessoa (logo abaixo da guarnição do lambril)
+  // moldura de latão + placa frontal clara com leve brilho próprio para destacar no escuro
+  g.add(malha(new THREE.BoxGeometry(0.32, 0.42, 0.035), latao, [0, Y, 0.048], [0, 0, 0], [1, 1, 1], false));
+  const placaMat = new THREE.MeshStandardMaterial({ color: 0xe8d9b5, emissive: 0x3b2c12, emissiveIntensity: 0.55, roughness: 0.45 });
+  g.add(malha(new THREE.BoxGeometry(0.25, 0.35, 0.014), placaMat, [0, Y, 0.068], [0, 0, 0], [1, 1, 1], false));
+  // dois furos da tomada
+  const furoMat = new THREE.MeshBasicMaterial({ color: 0x08060a });
+  for (const x of [-0.048, 0.048])
+    g.add(malha(new THREE.CylinderGeometry(0.017, 0.017, 0.018, 10), furoMat,
+      [x, Y - 0.065, 0.075], [Math.PI / 2, 0, 0], [1, 1, 1], false));
+  // ícone de raio acima dos furos (forma plana emissiva)
+  const raioShape = new THREE.Shape();
+  raioShape.moveTo(0.01, 0.065); raioShape.lineTo(-0.045, -0.005); raioShape.lineTo(-0.002, -0.005);
+  raioShape.lineTo(-0.018, -0.065); raioShape.lineTo(0.045, 0.008); raioShape.lineTo(0.002, 0.008); raioShape.closePath();
+  const indicador = new THREE.MeshBasicMaterial({ color: 0xffc845 });
+  const raioMesh = new THREE.Mesh(new THREE.ShapeGeometry(raioShape), indicador);
+  raioMesh.position.set(0, Y + 0.055, 0.078);
+  g.add(raioMesh);
+  // LED no topo da placa + halo aditivo suave (visível de toda a sala sem criar luz nova)
+  g.add(malha(new THREE.SphereGeometry(0.032, 12, 10), indicador, [0, Y + 0.145, 0.078], [0, 0, 0], [1, 1, 1], false));
+  const haloMat = new THREE.MeshBasicMaterial({
+    map: TEX_HALO_TOMADA, color: 0xffc845, transparent: true, opacity: 0.55,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const halo = new THREE.Mesh(new THREE.PlaneGeometry(0.75, 0.75), haloMat);
+  halo.position.set(0, Y + 0.04, 0.088);
+  g.add(halo);
+  // semicírculo no chão indicando a área onde o zelador recarrega (+Z local = para dentro da sala)
+  const pisoMat = new THREE.MeshBasicMaterial({
+    color: 0xffc845, transparent: true, opacity: 0.32,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide,
+  });
+  const zonaPiso = new THREE.Mesh(new THREE.RingGeometry(0.68, 0.84, 28, 1, 0, Math.PI), pisoMat);
+  zonaPiso.rotation.x = Math.PI / 2;   // +Y do anel (0..PI) passa para +Z local (dentro da sala)
+  zonaPiso.position.set(0, 0.022, 0.06);
+  g.add(zonaPiso);
+
+  const estado = { carregando: false, alerta: false };
   g.userData.indicador = indicador;
+  g.userData.definirEstado = (carregando, alerta) => {
+    estado.carregando = carregando;
+    estado.alerta = alerta;
+    const hex = carregando ? 0x7cff9e : alerta ? 0xff7040 : 0xffc845;
+    indicador.color.setHex(hex);
+    haloMat.color.setHex(hex);
+    pisoMat.color.setHex(hex);
+  };
+  animaveis?.push((dt, t) => {
+    const freq = estado.carregando ? 8 : estado.alerta ? 6 : 2.6;
+    const p = 0.5 + 0.5 * Math.sin(t * freq);
+    haloMat.opacity = estado.carregando ? 0.55 + p * 0.35 : estado.alerta ? 0.45 + p * 0.45 : 0.28 + p * 0.28;
+    halo.scale.setScalar(estado.carregando ? 1.1 + p * 0.2 : estado.alerta ? 1.05 + p * 0.3 : 0.9 + p * 0.15);
+    pisoMat.opacity = estado.carregando ? 0.45 + p * 0.3 : estado.alerta ? 0.28 + p * 0.3 : 0.18 + p * 0.16;
+  });
   return g;
 }
 
