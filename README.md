@@ -10,15 +10,15 @@ Jogo 3D para navegador desenvolvido para a disciplina de **Computação Gráfica
 
 ## Conceito
 
-Releitura simplificada inspirada na franquia *Luigi's Mansion*. O jogador controla um **zelador noturno** equipado com uma lanterna e um aspirador de ectoplasma. Num salão vitoriano fechado há **4 quadros amaldiçoados** (Norte, Sul, Leste e Oeste); de cada um sai um fantasma que flutua em direção ao jogador para atacá-lo. Depois de capturar os 4, o **Fantasma Chefe** desperta no centro do salão.
+Releitura simplificada inspirada na franquia *Luigi's Mansion*. O jogador controla um **zelador noturno** equipado com uma lanterna e um aspirador de ectoplasma. Os fantasmas saem de **quadros amaldiçoados** — no **Desafio rápido**, 4 quadros (Norte, Leste, Sul e Oeste) no salão vitoriano, seguidos pelo **Fantasma Chefe** no centro; na **Noite**, uma jornada sala por sala por 3 alas até o Salão de baile do Chefe.
 
-O objetivo é **iluminar (atordoar) e aspirar** os 4 fantasmas e o Chefe antes que o cronômetro de 60 s chegue a zero ou que a vida do zelador acabe.
+O objetivo é **iluminar (atordoar) e aspirar** os fantasmas e derrotar o Chefe — antes que o cronômetro de 60 s chegue a zero (Desafio rápido) ou gerenciando a bateria da lanterna e a vida ao longo das salas (Noite).
 
 | Pilar | Decisão |
 |---|---|
-| Ambiente | Sala única (salão 20 × 20 × 6 m) com iluminação dinâmica |
-| Inimigos | Uma classe composta (`Fantasma`) instanciada 4× com cores distintas + Chefe em escala 2× e com o dobro de HP |
-| Interação | Captura e dano por distância euclidiana e produto escalar, sem motor de física |
+| Ambiente | Salas vitorianas geradas por configuração (`criarSala`) com iluminação dinâmica (salão 20 × 20 × 6 m no Desafio rápido; 10 salas em 3 alas + Salão de baile na Noite) |
+| Inimigos | Uma classe composta (`Fantasma`) em pool reutilizável com 4 comportamentos distintos (Caçador, Tímido, Sombra e Blindado) + Chefe em escala 2×, dobro de HP e 3 fases |
+| Interação | Captura, cabo de guerra e dano por distância euclidiana e produto escalar, sem motor de física |
 
 ## Como executar
 
@@ -97,7 +97,7 @@ Personagens montados como hierarquias de `THREE.Group` com primitivas (`Cylinder
 
 A matriz de projeção é definida no construtor, recalculada por `updateProjectionMatrix()` (redimensionamento e troca de FOV com **P**) e aplicada em `renderer.render(scene, camera)`.
 
-**Mira pelo mouse (3ª pessoa):** o ponteiro é travado com `requestPointerLock({ unadjustedMovement: true })` (movimento cru, sem a aceleração do sistema; se o navegador recusar, trava sem a opção). Alguns navegadores entregam, de vez em quando, um `movementX` de centenas de pixels num único evento — sobretudo logo depois de travar; `giroDoMouse()` em `js/regras.js` ignora eventos acima de `SALTO_MOUSE` (250 px), e o primeiro movimento depois de travar é descartado. A câmera de 3ª pessoa fica sempre dentro dos limites da sala atual.
+**Mira pelo mouse (3ª pessoa):** o ponteiro é travado com `requestPointerLock({ unadjustedMovement: true })` (movimento cru, sem a aceleração do sistema; se o navegador recusar, trava sem a opção). Alguns navegadores entregam, de vez em quando, um `movementX` de centenas de pixels num único evento — sobretudo logo depois de travar; `giroDoMouse()` em `js/regras.js` ignora eventos acima de `SALTO_MOUSE` (250 px), e o primeiro movimento depois de travar é descartado. A câmera de 3ª pessoa fica sempre dentro dos limites da sala atual e sobe suavemente ao encostar nas paredes para manter o zelador visível.
 
 Na **vista do topo** e na **câmera livre** a mira deixa de ser feita pelo giro do mouse: o cursor é convertido em coordenadas normalizadas (NDC), um `Raycaster` lança um raio da câmera por esse ponto e a interseção com o plano `y = 1,14 m` (altura do bocal) define o alvo; o zelador gira com `yaw = atan2(Δx, Δz)`. O movimento passa a ser relativo à câmera: a direção de visão projetada no chão é a "frente" e `frente × cima` é a "direita". Na câmera livre o centro da órbita acompanha o zelador.
 
@@ -119,10 +119,11 @@ Sombras com `PCFShadowMap` (no r186 o PCF já é filtrado), tone mapping ACES e 
 
 ### Texturas e mapeamento UV
 
-Nenhuma imagem externa é carregada: todas as texturas são geradas em tempo de execução com Canvas 2D (`THREE.CanvasTexture`, em `js/texturas.js`), com sementes fixas. As imagens da Entrega 04 estão salvas em [`texturas/`](texturas/), exportadas pela tecla **X**.
+Nenhuma imagem externa é carregada: todas as texturas são geradas em tempo de execução com Canvas 2D (`THREE.CanvasTexture`, em `js/texturas.js`), com sementes fixas. As mesmas imagens estão salvas em [`texturas/`](texturas/) (também exportáveis pela tecla **X**).
 
 - **Cenário:** piso de tábuas envelhecidas, papel de parede vitoriano, lambril, teto, tapete, molduras douradas, placas, relógio, teias e os quatro quadros. Em cada superfície, o `repeat` é calculado pelas dimensões reais, para manter a proporção da imagem.
 - **Personagens:** o Zelador usa jeans, flanela xadrez e couro; os Fantasmas usam ectoplasma (uma imagem em tons de cinza multiplicada pela cor de cada um e usada também como `emissiveMap`).
+- **Itens e cenário interativo:** lençol de linho cru com mapa de relevo (`lencol`), brilho interno de gema lapidada (`gema`) e moeda cunhada com relevo e borda serrilhada (`moeda` e `moeda_serrilha`).
 - **UV em metros:** `uvEmMetros()` reescala as UVs de cilindros, cones, esferas, caixas e tornos para que 1 unidade de UV = 1 m de superfície. Assim, a trama tem o mesmo tamanho em todas as peças, sem esticar.
 - **Relevo:** `mapaRelevo()` gera um bump map a partir da luminância de cada textura (juntas, frisos, vincos), que reage à lanterna e às velas sem adicionar vértices.
 - **Inspeção:** a tecla **U** troca as texturas por uma grade UV rotulada (células quadradas = sem distorção), e `js/inspecaoTexturas.js` desenha os layouts UV das malhas.
@@ -142,7 +143,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Uma sala por vez:** `criarSala(config, luzes)` ([`js/Sala.js`](js/Sala.js)) monta piso, teto, paredes, quadros, arandelas, portas, mobília (catálogo `MOVEIS`) e lustre a partir de uma configuração; `SALAO` é o salão de sempre. As **luzes são um pool fixo** (`criarLuzes`: ambiente, lustre com sombra e 8 arandelas) criado uma vez: ao ativar uma sala, as luzes passam (são reparentadas) para as luminárias dela e as que sobram ficam com intensidade zero, então o número de luzes da cena nunca muda. Os **4 fantasmas também são um pool**: a cada sala recebem o tipo e o quadro (`Fantasma.definirTipo`); os que sobram ficam fora de jogo, com a luz em zero. Ao sair de uma sala da Noite, `dispose()` libera as geometrias, materiais e texturas dela; o salão nunca é descartado (só escondido), por isso as teclas de inspeção da apresentação continuam apontando para ele.
 
-**Bateria da lanterna (Noite):** no lugar do cronômetro, a lanterna gasta **4 de carga por segundo** acesa (de 100). **L** (ou **Y** no controle; remapeável em Controles) liga e desliga a lanterna em qualquer modo — desligada, ela não atordoa. Cada gema recarrega **+15**, e cada sala tem uma **tomada** na parede da entrada: parado em frente a ela, o zelador recarrega 20 por segundo (o indicador da tomada fica verde). Sem bateria, a lanterna fica **fraca**: 30 % da intensidade e cone de **18°**, na luz e no teste de captura ao mesmo tempo (`Jogo#aplicarCone` continua sendo o único lugar que muda o cone). A carga aparece no **anel de contas do bocal** (verde, amarelo, vermelho) e na barra BATERIA do HUD.
+**Bateria da lanterna (Noite):** no lugar do cronômetro, a lanterna gasta **4 de carga por segundo** acesa (de 100). **L** (ou **Y** no controle; remapeável em Controles) liga e desliga a lanterna em qualquer modo — desligada, ela não atordoa. Cada gema recarrega **+15**, e cada sala tem uma **tomada** vitoriana luminosa na parede da entrada (com símbolo de raio, halo pulsante e zona no chão): parado em frente a ela, o zelador recarrega 20 por segundo e o indicador fica verde. Sem bateria, a lanterna fica **fraca**: 30 % da intensidade e cone de **18°**, na luz e no teste de captura ao mesmo tempo (`Jogo#aplicarCone` continua sendo o único lugar que muda o cone). A carga aparece no **anel de contas do bocal** (verde, amarelo, vermelho) e na barra BATERIA do HUD.
 
 **Cenário interativo:**
 
@@ -193,7 +194,7 @@ O Desafio rápido de 60 s continua sem melhorias, para o recorde ser comparável
 
 **Vida no aspirador:** o ponteiro do manômetro do aspirador mostra a vida (faixa verde = cheia, vermelha = vazia) e o núcleo de ectoplasma fica verde acima de 50 %, amarelo até 25 % e vermelho abaixo — os mesmos limites da barra de vida do HUD, que ficou menor.
 
-**Vida do zelador:** 100 HP; um fantasma não atordoado que encosta nele (`d < 0,8 m`, Chefe `1,3 m`) tira 20 HP (Chefe 30), empurra o zelador e recua. Depois do dano há 1,2 s de invulnerabilidade (o zelador pisca).
+**Vida do zelador:** 100 HP; um fantasma não atordoado que encosta nele (`d < 0,8 m`, Chefe `1,3 m`) tira 20 HP (Chefe 30), empurra o zelador e recua. Depois do dano há 1,2 s de invulnerabilidade (contorno fixo semitransparente com *Reduzir piscadas* ligado, ou piscada se desligado).
 
 **Ameaça e feedback de combate:** cada fantasma que caça (ou o Chefe numa investida) **sussurra** num laço de áudio posicional (Web Audio `PannerNode` com modelo `HRTF`, ouvinte preso à câmera), e um fantasma a menos de 6 m que esteja fora do campo de visão ganha uma **seta na borda da tela** na cor e com o ícone de forma dele. O fantasma em foco no cone da lanterna recebe **cantoneiras e barra de HP** projetadas sobre ele no mundo, e os primeiros encontros exibem dicas contextuais na faixa inferior. Ao levar dano, o jogo congela por 3 quadros (pausa de impacto) antes do empurrão e exibe uma **vinheta direcional** apontando de onde veio o golpe.
 
@@ -201,9 +202,9 @@ O Desafio rápido de 60 s continua sem melhorias, para o recorde ser comparável
 
 **Coleta:** cada fantasma capturado deixa cair uma **gema** da sua cor; passar por ela dá +50 pontos e +15 HP. Gemas e moedas sempre pousam num ponto alcançável: o pouso passa por `sala.colidir`, que o leva para dentro da sala e para fora de paredes e móveis (com 0,3 m de folga, `RAIO_PREMIO`); se precisou ser desviada, a gema dá um pulinho até lá. A gema é lapidada — `LatheGeometry` de 8 lados com pavilhão, cintura, coroa e mesa, em `MeshPhysicalMaterial` com `flatShading` e verniz (`clearcoat`), para cada faceta refletir a luz de um jeito; o brilho interno vem de `texturaGema()` (Canvas 2D em tons de cinza: escura na ponta, clara na mesa, com riscos e cintilações), usada como `map` e `emissiveMap` para não chapar a cor.
 
-**Pontuação:** +100 por fantasma, +300 pelo Chefe, +50 por captura perfeita, +50 por gema e bônus de `segundos restantes × 10` na vitória. O placar fica no topo da tela; o recorde é guardado no navegador.
+**Pontuação:** +100 por fantasma, +300 pelo Chefe, +50 por captura perfeita, +50 por gema e, no Desafio rápido, bônus de `segundos restantes × 10` na vitória (omitido na Noite). O placar fica no topo da tela; os recordes do Desafio rápido e da Noite são guardados separadamente no navegador.
 
-**Fim de jogo:** vitória ao capturar os 4 fantasmas e o Chefe dentro dos 60 s; derrota se o tempo ou a vida acabar. A tela final mostra o placar detalhado; **Enter** reinicia.
+**Fim de jogo:** no **Desafio rápido**, vitória ao capturar os 4 fantasmas e o Chefe dentro dos 60 s e derrota se o tempo ou a vida acabar; na **Noite**, vitória ao capturar o Chefe no Salão de baile e derrota se a vida acabar (com opção de **Recomeçar a ala** sem registrar recorde ou recomeçar a noite). A tela final mostra a nota (na vitória) e o placar detalhado; **Enter** reinicia após a trava de 0,8 s contra cliques/teclas acidentais.
 
 **Desempenho:** a cada 0,5 s só as **4 arandelas mais próximas** do zelador ficam com a luz acesa (as outras têm a intensidade levada a zero aos poucos; nenhuma luz sai da cena, o que recompilaria os shaders) e a luz de um fantasma fica em zero enquanto ele está no quadro ou contido. Em **Opções → Qualidade**: Baixa (sem sombras, `pixelRatio` 1), Média (só a sombra da lanterna) e Alta (todas). Ao fim de cada partida, o console mostra a média e o mínimo de FPS.
 
@@ -242,7 +243,7 @@ entregas/           relatórios de cada entrega
 ## Convenções espaciais
 
 - 1 unidade = 1 metro; origem no centro do piso.
-- **Sistema do mapa** (o que aparece no HUD, no painel H e nos eixos globais): **+X = Leste, +Y = Norte, +Z = altura**. A sala vai de −10 a +10 m em X e Y; o canto inferior esquerdo (sudoeste) é (−10, −10). Na vista superior, +X fica para a direita e +Y para cima. Direções em graus: 0° = Leste, 90° = Norte.
+- **Sistema do mapa** (o que aparece na aba **Câmera** do painel DEV e nos eixos globais com **H**): **+X = Leste, +Y = Norte, +Z = altura**. A sala vai de −10 a +10 m em X e Y; o canto inferior esquerdo (sudoeste) é (−10, −10). Na vista superior, +X fica para a direita e +Y para cima. Direções em graus: 0° = Leste, 90° = Norte.
 - **Sistema interno do Three.js** (usado no código): +X = Leste, +Y = cima, +Z = Sul (o tapete central tem uma rosa dos ventos alinhada aos eixos). Conversão em [`js/coordenadas.js`](js/coordenadas.js): `mapa = (x, −z, y)`. Os dois sistemas são destros: um é o outro girado −90° em torno de X.
 - Personagens e móveis têm a origem no chão e a frente no +Z local; a orientação vem só de `rotation.y` (ou `lookAt`).
 - Escalas de referência: zelador 1,86 m · porta 2,6 m · pé-direito 6 m · quadros 2,7 × 3,2 m · fantasma 1,3 m (Chefe 2,6 m).
