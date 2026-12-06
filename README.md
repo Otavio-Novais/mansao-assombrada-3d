@@ -2,6 +2,10 @@
 
 Jogo 3D para navegador desenvolvido para a disciplina de **Computação Gráfica** (2026-2), com **Three.js r186 (WebGL)**.
 
+### 🎮 [Jogar online](https://otavio-novais.github.io/mansao-assombrada-3d/)
+
+Roda direto no navegador (Chrome, Edge ou Firefox, com aceleração gráfica ativada), sem instalar nada.
+
 **Equipe**
 
 - Dante Tsubono — 163667
