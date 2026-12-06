@@ -10,9 +10,11 @@
 //   entrada/saida: parede da porta (a entrada fica à direita de quem olha a parede, a saída à esquerda);
 //   a tomada fica na parede da entrada, no canto oposto ao da porta, e o interruptor ao lado da porta;
 //   cortinas: janelas com cortinas aspiráveis [{ parede, x }]
+const PINTURA_DO_TIPO = { cacador: 0, timido: 1, sombra: 2, blindado: 3 };
+
 function sala(nome, largura, profundidade, { quadros, tipos, mobilia = [], cortinas = [], lustre = false, entrada = 'S', saida = 'N', chefe = false }) {
   const comp = (p) => (p === 'N' || p === 'S' ? largura : profundidade);
-  const q = [...quadros].map((parede, i) => ({ parede, x: 0, pintura: i % 4 }));
+  const q = [...quadros].map((parede, i) => ({ parede, x: 0, pintura: PINTURA_DO_TIPO[tipos[i]] ?? (i % 4) }));
   const portas = { entrada: { parede: entrada, x: comp(entrada) / 2 - 2.2 } };
   if (saida) portas.saida = { parede: saida, x: -(comp(saida) / 2 - 2.2) };
   return {
@@ -117,6 +119,10 @@ export const NOITE = [
   },
 ];
 
-// Lista plana na ordem em que a Noite é jogada: { ala, n (1..), total, config }
-export const SALAS_DA_NOITE = NOITE.flatMap(({ ala, salas }) =>
-  salas.map((config, i) => ({ ala, n: i + 1, total: salas.length, config })));
+// Lista plana na ordem em que a Noite é jogada: { ala, alaIdx, inicioAla, n (1..), total, config }
+let _offsetSala = 0;
+export const SALAS_DA_NOITE = NOITE.flatMap(({ ala, salas }, alaIdx) => {
+  const inicioAla = _offsetSala;
+  _offsetSala += salas.length;
+  return salas.map((config, i) => ({ ala, alaIdx, inicioAla, n: i + 1, total: salas.length, config }));
+});

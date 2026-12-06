@@ -32,7 +32,7 @@ npm run build      # gera a pasta estática dist/ (itch.io, GitHub Pages)
 npm run preview    # serve a pasta dist/ para conferir o build
 ```
 
-A pasta `dist/` usa caminhos relativos e pode ser publicada em qualquer subdiretório. Música de fundo opcional: coloque um arquivo em `public/audio/musica.mp3`.
+A pasta `dist/` usa caminhos relativos e pode ser publicada em qualquer subdiretório.
 
 ## Controles
 
@@ -40,41 +40,43 @@ A pasta `dist/` usa caminhos relativos e pode ser publicada em qualquer subdiret
 
 | Tecla | Ação |
 |---|---|
-| Enter / clique na tela | começar o desafio rápido, continuar (pausa) ou jogar de novo; no menu, os botões escolhem o modo (Primeira noite, Noite, Desafio rápido, Sandbox) |
+| Enter | no menu, inicia o Treino até ser concluído uma vez e, depois disso, o Desafio rápido; na pausa, continua (também por clique); na tela de fim, joga de novo (trava de 0,8 s contra reinício acidental); no menu, os botões escolhem o modo (Treino, Noite, Desafio rápido, Sandbox) |
 | W A S D / setas | mover o zelador (com colisão nas paredes e móveis) |
 | Mouse / Q E | girar o zelador (mira da lanterna); o clique trava o cursor (Pointer Lock) |
 | Clique / Espaço (segurar) | aspirador: suga o fantasma atordoado que estiver no cone da lanterna |
 | Shift | esquiva rápida (invulnerável por 0,22 s; recarga de 1,2 s) |
 | L | liga/desliga a lanterna (na Noite, acesa gasta bateria) |
-| Esc | pausa |
-| C (topo e livre) | os controles passam a ser relativos à **tela**: W leva para o alto da tela, D para a direita; o zelador mira no cursor (anel verde no chão); Q/E giram manualmente até o mouse mexer de novo. Na câmera livre: botão direito gira a câmera, roda = zoom |
-| B | **modo Sandbox** (do menu, da pausa ou do fim): sem cronômetro, sem perder vida e sem fim de jogo; fantasmas capturados voltam aos quadros |
-| J / F (Sandbox) | chama o Fantasma Chefe / congela o movimento dos fantasmas |
-| Backspace (pausa ou fim) | volta ao menu |
+| Esc | pausa / continuar |
+| C | abre/fecha o **mapa** (vista do topo com o jogo parado); na camada DEV, alterna as 3 câmeras (ver abaixo) |
+| B | **modo Sandbox** (do menu, da pausa ou do fim; exige confirmação em 2× na pausa da Noite): sem cronômetro, sem perder vida e sem fim de jogo; fantasmas capturados voltam aos quadros |
+| Backspace | volta à tela anterior ou ao menu (na pausa da Noite exige confirmação em 2×) |
 | N | liga/desliga o som |
-| I | oculta/mostra os painéis técnicos (bom para gravar o vídeo) |
 
-**Controle (Xbox / PlayStation, Gamepad API):** analógico esquerdo move, direito gira, gatilho direito aspira, A esquiva, Start pausa. Nas telas: direcional escolhe o botão, A confirma, B volta. O jogo inteiro é jogável só com o controle.
+**Controle (Xbox / PlayStation, Gamepad API):** analógico esquerdo move, direito gira, gatilho direito aspira, A esquiva, Y liga/desliga a lanterna, Start pausa, Select abre/fecha o mapa. Nas telas: direcional escolhe o botão, A confirma, B volta. O jogo inteiro é jogável só com o controle.
 
-**Opções (menu):** volume da música e dos efeitos; **Reduzir piscadas** (padrão ligado: ao levar dano o zelador ganha um contorno fixo semitransparente em vez de piscar 8 vezes por segundo, e a vinheta vermelha vai a no máximo 50 %); **Modo assistido** (cone da lanterna de 28° para 34° — a SpotLight e o teste de captura juntos —, +20 s e metade do dano); e a tela **Controles**, que troca a tecla de cada ação de jogo (mover, girar, aspirar, esquiva) e guarda no navegador. As teclas técnicas abaixo são fixas.
+**Opções (menu e pausa):** volume de **Música / Ambiente** e de **Efeitos**; **Reduzir piscadas** (padrão ligado: ao levar dano o zelador ganha um contorno fixo semitransparente em vez de piscar 8 vezes por segundo, e a vinheta vermelha vai a no máximo 50 %); **Modo assistido** (cone da lanterna de 28° para 34° — a SpotLight e o teste de captura juntos —, +20 s e metade do dano); **Qualidade** (Baixa, Média e Alta); e a tela **Controles**, que troca a tecla de cada ação de jogo (mover, girar, aspirar, esquiva e lanterna) e guarda no navegador. As teclas técnicas abaixo são fixas.
 
-**Acessibilidade de cor:** cada tipo de fantasma tem uma forma própria — círculo (Caçador), triângulo (Tímido), losango (Sombra), quadrado (Blindado) e estrela (Chefe) — num ícone sobre a cabeça e na lista "Fantasmas" do HUD.
+**Acessibilidade de cor:** cada tipo de fantasma tem uma forma própria — círculo (Caçador), triângulo (Tímido), losango (Sombra), quadrado (Blindado) e estrela (Chefe) — num ícone sobre a cabeça, na lista de fantasmas do HUD e nas setas de borda da tela.
 
-**Modo desenvolvedor:** `MODO_DEV` em `js/regras.js` (ligado nesta branch até o fim da disciplina). A URL tem prioridade: `?dev=1` liga e `?dev=0` desliga. Desligado, as teclas técnicas abaixo (P, O, M, 1–5, H, U, R, X, I) e as do Sandbox (J, F) ficam inativas e os painéis técnicos somem. A única câmera de jogo passa a ser a 3ª pessoa (mira pelo mouse travado ou pelo analógico direito) e **C** abre um **mapa**: a vista do topo com o jogo parado (C de novo volta).
+**Camada desenvolvedor:** `MODO_DEV` em `js/regras.js` vem `false` por padrão na branch `produto`, mantendo o jogo limpo e protegendo contra teclas técnicas acidentais. A tecla **`` ` ``** (`Backquote`, à esquerda do `1` no teclado ABNT2) liga e desliga a camada DEV a qualquer momento (ou use `?dev=1` na URL para já iniciar ligada; `?dev=0` desabilita completamente). Com a camada DEV desligada, as teclas técnicas (P, O, M, 1–5, H, U, R, X, I, Tab, J, F) ficam inativas e **C** abre o **mapa** (vista do topo com o jogo parado). Com ela ligada, aparece o selo **DEV**, o painel unificado com 5 abas (**Fantasmas**, **Luzes**, **Câmera**, **Texturas**, **Matrizes**, alternadas por **Tab**), os rótulos no mundo e o desenho do cone/alcance no chão (com **H**) e a faixa de atalhos no rodapé.
 
-**Inspeção técnica (entregas anteriores, só no modo desenvolvedor)**
+**Inspeção técnica (entregas anteriores, só na camada desenvolvedor)**
 
 | Tecla | Ação |
 |---|---|
-| C | alterna câmera: 3ª pessoa → vista do topo → livre (órbita) |
+| `` ` `` (`Backquote`) | liga/desliga a camada desenvolvedor (exceto com `?dev=0`) |
+| Tab | alterna entre as 5 abas do painel DEV (**Fantasmas**, **Luzes**, **Câmera**, **Texturas**, **Matrizes**) |
+| C | alterna câmera: 3ª pessoa → vista do topo → livre (órbita). Nas câmeras topo e livre os controles passam a ser relativos à **tela** (W para o alto, D para a direita) e o zelador mira no cursor (anel verde no chão; Q/E giram manualmente até o mouse mexer de novo); na livre, botão direito gira a câmera e roda = zoom |
 | P | alterna o FOV da câmera: 60° / 100° / 30° |
 | O | alterna a projeção entre perspectiva e ortográfica (mesmo tamanho no ponto para onde a câmera olha) |
-| M | painel das matrizes de projeção: a do Three.js, a calculada à mão em `js/projecao.js`, a maior diferença entre elas e a altura na tela de duas colunas |
+| M | abre/alterna a aba **Matrizes** do painel DEV: a matriz do Three.js, a calculada à mão em `js/projecao.js`, a maior diferença entre elas e a altura na tela de duas colunas |
 | 1 – 5 | liga/desliga cada grupo de luz (ver [Iluminação](#iluminação)) |
-| H | grade de 1 m, eixos (X vermelho = Leste, Y verde = Norte, Z azul = altura), colisores e tabela de posição/direção/escala no sistema do mapa |
+| H | grade de 1 m, eixos globais e locais (X vermelho = Leste, Y verde = Norte, Z azul = altura), colisores da sala atual, cone/alcance/coleira no chão e rótulos no mundo (a tabela de posição/direção/escala fica na aba **Câmera**) |
 | U | grade UV: mostra as coordenadas de textura de todas as superfícies |
 | R | liga/desliga os mapas de relevo (bump map) |
 | X | baixa um `.zip` com os PNGs das texturas usadas e os layouts UV |
+| I | oculta/mostra os painéis técnicos (bom para gravar o vídeo) |
+| J / F | (no Sandbox) chama o Fantasma Chefe / congela o movimento dos fantasmas |
 
 ## Técnicas de Computação Gráfica
 
@@ -87,7 +89,7 @@ Personagens montados como hierarquias de `THREE.Group` com primitivas (`Cylinder
 
 ### Câmeras e projeção perspectiva
 
-`THREE.PerspectiveCamera` (FOV 60°, near 0,1, far 100). Três modos, alternados com **C**:
+`THREE.PerspectiveCamera` (FOV 60°, near 0,1, far 100). Três modos, alternados com **C** (na camada DEV; fora dela, **C** abre o mapa em vista do topo com o jogo parado):
 
 - **3ª pessoa** — atrás e acima do ombro do zelador, seguindo-o com interpolação suave (`lerp`).
 - **Vista do topo** — 21 m acima, olhando para o centro do salão.
@@ -101,7 +103,7 @@ Na **vista do topo** e na **câmera livre** a mira deixa de ser feita pelo giro 
 
 ### Interface e fontes
 
-Logo e títulos em **Creepster**; placar, mensagens e botões em **Luckiest Guy** (reserva: **Bangers**), todas do Google Fonts (licença SIL OFL). O logo do menu é texto; para usar uma imagem própria, defina `LOGO_PNG` em [`js/Hud.js`](js/Hud.js).
+Logo e títulos em **Creepster**; placar, mensagens e botões em **Luckiest Guy** (reserva: **Bangers**), armazenadas localmente em [`public/fonts/`](public/fonts/) (licença SIL OFL, funcionando totalmente offline). O logo do menu é texto; para usar uma imagem própria, defina `LOGO_PNG` em [`js/Hud.js`](js/Hud.js).
 
 ### Iluminação
 
@@ -117,7 +119,7 @@ Sombras com `PCFShadowMap` (no r186 o PCF já é filtrado), tone mapping ACES e 
 
 ### Texturas e mapeamento UV
 
-Nenhuma imagem externa é carregada: todas as texturas são geradas em tempo de execução com Canvas 2D (`THREE.CanvasTexture`, em `js/texturas.js`), com sementes fixas. As mesmas imagens estão salvas em [`texturas/`](texturas/), exportadas pela tecla **X**.
+Nenhuma imagem externa é carregada: todas as texturas são geradas em tempo de execução com Canvas 2D (`THREE.CanvasTexture`, em `js/texturas.js`), com sementes fixas. As imagens da Entrega 04 estão salvas em [`texturas/`](texturas/), exportadas pela tecla **X**.
 
 - **Cenário:** piso de tábuas envelhecidas, papel de parede vitoriano, lambril, teto, tapete, molduras douradas, placas, relógio, teias e os quatro quadros. Em cada superfície, o `repeat` é calculado pelas dimensões reais, para manter a proporção da imagem.
 - **Personagens:** o Zelador usa jeans, flanela xadrez e couro; os Fantasmas usam ectoplasma (uma imagem em tons de cinza multiplicada pela cor de cada um e usada também como `emissiveMap`).
@@ -146,7 +148,7 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 - **Lençóis e cortinas aspiráveis:** com a lanterna acesa sobre um móvel coberto ou uma cortina, segurar o aspirador por **1 s** (sem fantasma no bocal) arranca o pano — o lençol revela a poltrona, a cortina revela a janela ao luar. O lençol é uma grade dobrada sobre a silhueta da poltrona (`geometriaLencol` em `js/Sala.js`): dentro do contorno ela segue assento, braços e encosto; fora dele, a distância até o contorno vira descida até o chão, com dobras que crescem na barra. A textura de linho (`texturaLencol`) é Canvas 2D, e cores por vértice escurecem a barra (poeira). A poltrona fica invisível até o pano sair, para nada atravessar o tecido. Pode cair uma **gema** (35 %) ou, na Noite, uma **moeda** (50 %), usada na Oficina — ela salta do pano num arco de 1,4 m de altura (visível por cima do zelador) e pousa a 1 m do móvel, do lado dele; só pode ser coletada depois de pousar. A moeda é um cilindro com faces cunhadas (`texturaMoeda`: aro perolado, fantasminha e estrelas, com relevo) e borda serrilhada (`texturaSerrilha`), em materiais compartilhados por todas as moedas; ela gira e pulsa pelo `emissive`, sem luz nova.
 - **Fantasmas apagam velas:** um fantasma a menos de 1,5 m (no plano) de uma arandela a apaga. O **interruptor** ao lado da porta de entrada (e da porta do salão) religa o lustre e as arandelas — menos nas fases B e C do Chefe, que cortou a energia.
-- **Escuro:** sem o lustre aceso e sem arandela acesa a 5 m, o fantasma persegue **25 % mais rápido**.
+- **Escuro:** sem o lustre aceso e sem arandela acesa (pela regra do jogo, independente do orçamento de renderização) a 5 m, o fantasma persegue **25 % mais rápido**. Esse bônus se aplica intencionalmente também ao **Chefe** nas fases B e C, quando ele apaga o lustre.
 
 **Partida:** cada quadro brilha e libera seu fantasma (Norte em 1 s, Leste em 3,5 s, Sul em 6 s, Oeste em 8,5 s). Os fantasmas perseguem o zelador e descem até a altura dele ao se aproximar. Depois da 4ª captura, o **Fantasma Chefe** sobe do tapete central.
 
@@ -160,7 +162,8 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
   - parado ou de lado: o HP cai 25 %/s (≈ 4 s num fantasma comum; o Chefe tem 200 %);
   - `a < −0,2` (andando no sentido oposto ao da seta, a favor do fantasma): ele **recupera** 15 %/s;
   - nos 0,3 s logo depois de cada troca (tempo de reação), andar a favor ainda não conta como erro;
-  - capturar sem nenhum momento andando a favor é uma **captura perfeita** (+50 pontos);
+  - uma **coleira** mantém o fantasma aspirado dentro do alcance (`[1,1 m, 7,0 m]`) para que seguir a seta não interrompa a sucção; apenas um fantasma por vez entra no cabo de guerra;
+  - capturar sem nenhum erro **e** puxando certo em pelo menos **50 %** do tempo de sucção (`FRACAO_PERFEITA`) é uma **captura perfeita** (+50 pontos);
 - sem estar atordoado, o fantasma recupera 8 %/s de HP.
 
 **Quatro tipos de fantasma** (`TIPOS` em `js/regras.js`; cada quadro solta um de cada):
@@ -174,25 +177,25 @@ Implementada em [`js/Jogo.js`](js/Jogo.js) (estados e regras) e [`js/regras.js`]
 
 **Chefe em três fases** (pelo HP, de 2,0): **A** como antes; abaixo de **1,4** começa a **B** — ele apaga o lustre e as arandelas passam a piscar devagar (2,5 Hz, ou 1 Hz com "Reduzir piscadas"); abaixo de **0,7** começa a **C** — ele mergulha num quadro e sai por outro, sorteado, a cada 4–6 s (o quadro de saída brilha 1 s antes). Cada troca de fase traz um rugido, tremor de câmera e 1,5 s em que ele não pode ser atordoado nem aspirado; a regeneração não o devolve à fase anterior. As luzes voltam quando ele é capturado ou a partida acaba.
 
-**Nota (S a D)** na tela de vitória, ao lado do recorde (`NOTAS` e `notaFinal()` em `js/regras.js`): até 40 pontos pelo tempo restante (25 s ou mais valem tudo; os 20 s extras do modo assistido não contam), até 30 pela vida perdida (curas não descontam) e até 30 pela fração de capturas perfeitas. S ≥ 90, A ≥ 75, B ≥ 55, C ≥ 35, D abaixo disso. Na Noite não há cronômetro: vida e perfeitas são reescaladas para somar 100 (≈ 50 cada).
+**Nota (S a D)** na tela de vitória, em destaque acima do placar (`NOTAS` e `notaFinal()` em `js/regras.js`): até 40 pontos pelo tempo restante (25 s ou mais valem tudo; os 20 s extras do modo assistido não contam no placar nem na nota), até 30 pela vida perdida (curas não descontam) e até 30 pela fração de capturas perfeitas. S ≥ 90, A ≥ 75, B ≥ 55, C ≥ 35, D abaixo disso. Na Noite não há cronômetro: vida (orçamento de `4 × VIDA_MAX` para as 3 alas + salão de baile) e perfeitas são reescaladas para somar 100 (≈ 50 cada). Em caso de derrota na Noite, o jogador pode **recomeçar a ala** atual (sem registrar recorde) ou recomeçar a noite toda.
 
-**Oficina (melhorias):** as moedas achadas sob lençóis e cortinas na Noite ficam guardadas no navegador (`localStorage` `mansao_progresso`) assim que são coletadas. Na **Oficina** (menu, ou o botão na tela de fim da Noite) elas compram três melhorias de 3 níveis, que valem na Noite (`MELHORIAS` e `efeitosMelhorias()` em `js/regras.js`):
+**Oficina (melhorias):** as moedas achadas sob lençóis e cortinas na Noite ficam guardadas no navegador (`localStorage` `mansao_progresso`) assim que são coletadas. Na **Oficina** (menu, ou o botão na tela de fim da Noite) elas compram três melhorias de 3 níveis, que valem na Noite (`MELHORIAS` e `efeitosMelhorias()` em `js/regras.js`), exibindo o impacto direto em segundos e graus:
 
 | Melhoria | Por nível | Preços (moedas) |
 |---|---|---|
-| Sucção | +10 % na taxa de sucção | 3 · 5 · 8 |
-| Bateria | +20 de carga máxima | 3 · 5 · 8 |
-| Cone | +2° no cone (luz e captura juntos, por `#aplicarCone`), até 34° | 4 · 6 · 9 |
+| Sucção | +15 % na taxa de sucção (`1,7 s → 1,4 s → 1,3 s → 1,1 s`) | 2 · 5 · 8 |
+| Bateria | +20 de carga máxima (`25 s → 30 s → 35 s → 40 s` de luz) | 2 · 5 · 8 |
+| Cone | +2° no cone (luz e captura juntos, por `#aplicarCone`), até 34° | 3 · 6 · 9 |
 
 O Desafio rápido de 60 s continua sem melhorias, para o recorde ser comparável.
 
-**Primeira noite (tutorial jogável):** opção do menu, destacada até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, puxar contra a seta até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
+**Treino (tutorial jogável):** opção do menu, destacada e acionada pelo **Enter** até ser concluída uma vez (fica gravada em `localStorage.mansao_tutorial`). Seis passos, cada um com uma frase curta, que só avançam quando a ação é feita: andar 3 m, mirar num fantasma manso (parado e sem dano), atordoá-lo, capturá-lo, andar na direção da seta no chão até ela ficar verde e desviar de uma investida lenta do Chefe. Sem cronômetro e sem perder vida.
 
 **Vida no aspirador:** o ponteiro do manômetro do aspirador mostra a vida (faixa verde = cheia, vermelha = vazia) e o núcleo de ectoplasma fica verde acima de 50 %, amarelo até 25 % e vermelho abaixo — os mesmos limites da barra de vida do HUD, que ficou menor.
 
 **Vida do zelador:** 100 HP; um fantasma não atordoado que encosta nele (`d < 0,8 m`, Chefe `1,3 m`) tira 20 HP (Chefe 30), empurra o zelador e recua. Depois do dano há 1,2 s de invulnerabilidade (o zelador pisca).
 
-**Ameaça fora da tela:** cada fantasma que caça (ou o Chefe numa investida) **sussurra** num laço de áudio posicional (Web Audio `PannerNode` com modelo `HRTF`, ouvinte preso à câmera), e um fantasma a menos de 6 m que esteja fora do campo de visão ganha uma **seta na borda da tela**, na cor dele. Ao levar dano, o jogo congela por 3 quadros (pausa de impacto) antes do empurrão.
+**Ameaça e feedback de combate:** cada fantasma que caça (ou o Chefe numa investida) **sussurra** num laço de áudio posicional (Web Audio `PannerNode` com modelo `HRTF`, ouvinte preso à câmera), e um fantasma a menos de 6 m que esteja fora do campo de visão ganha uma **seta na borda da tela** na cor e com o ícone de forma dele. O fantasma em foco no cone da lanterna recebe **cantoneiras e barra de HP** projetadas sobre ele no mundo, e os primeiros encontros exibem dicas contextuais na faixa inferior. Ao levar dano, o jogo congela por 3 quadros (pausa de impacto) antes do empurrão e exibe uma **vinheta direcional** apontando de onde veio o golpe.
 
 **Chefe:** mais rápido e com investidas: treme por 0,9 s (a lanterna cancela a investida nesse momento) e avança a 6,5 m/s em linha reta, sem poder ser atordoado — é preciso **desviar** (Shift).
 
@@ -204,7 +207,7 @@ O Desafio rápido de 60 s continua sem melhorias, para o recorde ser comparável
 
 **Desempenho:** a cada 0,5 s só as **4 arandelas mais próximas** do zelador ficam com a luz acesa (as outras têm a intensidade levada a zero aos poucos; nenhuma luz sai da cena, o que recompilaria os shaders) e a luz de um fantasma fica em zero enquanto ele está no quadro ou contido. Em **Opções → Qualidade**: Baixa (sem sombras, `pixelRatio` 1), Média (só a sombra da lanterna) e Alta (todas). Ao fim de cada partida, o console mostra a média e o mínimo de FPS.
 
-**Áudio:** aspirador, surgimento, atordoamento, captura, dano, gema, investida, tique-taque nos últimos 10 s, vitória e derrota, todos sintetizados com a Web Audio API ([`js/Som.js`](js/Som.js)). Música de fundo opcional: coloque um arquivo em `public/audio/musica.mp3`.
+**Áudio:** ambiente sombrio procedural (drone grave desafinado + vento filtrado controlado pelo volume de música), aspirador, sussurros posicionais HRTF, surgimento, atordoamento, captura, dano, gema, investida, tique-taque do cronômetro, cliques distintos para lanterna e interruptor, vitória e derrota — tudo sintetizado com a Web Audio API ([`js/Som.js`](js/Som.js)), sem arquivos externos.
 
 ## Estrutura
 
@@ -214,21 +217,23 @@ tests/              testes das regras puras (node --test)
 js/main.js          renderizador, câmeras, projeção, entrada, laço principal
 js/Jogo.js          jogabilidade: estados da partida, comportamento dos fantasmas, captura, dano, gemas, pontuação, vitória/derrota
 js/coordenadas.js   conversão Three.js (Y para cima) ⇄ mapa (X Leste, Y Norte, Z altura)
+js/projecao.js      matrizes de projeção perspectiva e ortográfica calculadas à mão (aba Matrizes)
 js/regras.js        constantes do jogo, teste do cone (produto escalar) e placar final (sem Three.js)
 js/Particulas.js    partículas de ectoplasma do fantasma até o bocal (THREE.Points)
 js/Entrada.js       teclado (atalhos remapeáveis) e controle (Gamepad API)
 js/opcoes.js        opções do jogador guardadas no navegador
 js/progresso.js     moedas e melhorias da Oficina guardadas no navegador
 js/icones.js        formas dos ícones dos fantasmas (Canvas 2D e SVG)
-js/Tutorial.js      passos do tutorial "Primeira noite"
-js/Hud.js           placar, cronômetro, vida, alvo da sucção, mensagens e telas de menu/pausa/fim
-js/Som.js           efeitos sonoros sintetizados (Web Audio API)
+js/Tutorial.js      passos do tutorial "Treino"
+js/Hud.js           placar, cronômetro, vida, bateria, alvo no mundo, mensagens e telas de menu/pausa/opções/oficina/fim
+js/Som.js           áudio ambiente procedural e efeitos sonoros sintetizados (Web Audio API)
 js/Sala.js          salas montadas por configuração (SALAO = o salão): paredes, quadros, portas, mobília, lustre; pool fixo de luzes
 js/noites.js        as salas da Noite (3 alas × 3 salas + a sala do Chefe)
 js/Zelador.js       personagem principal
 js/Fantasma.js      inimigo reutilizável (pool de 4, com o tipo trocado a cada sala, + Chefe)
 js/texturas.js      texturas procedurais (Canvas 2D), UV em metros e mapas de relevo
 js/inspecaoTexturas.js  grade UV, liga/desliga do relevo, layouts UV e exportação (.zip)
+public/fonts/       fontes locais em WOFF2 (Creepster, Luckiest Guy e Bangers; uso offline)
 texturas/           imagens usadas como textura (PNG exportado pela tecla X)
 capturas/           capturas de tela por entrega (entrega2/: cena, câmeras e luzes; entrega4/: texturas, grade UV, relevo e layouts UV)
 entregas/           relatórios de cada entrega
@@ -245,5 +250,6 @@ entregas/           relatórios de cada entrega
 ## Entregas
 
 - [Entrega 02 — Câmeras, perspectiva e iluminação](entregas/entrega2.md)
+- [Entrega 03 — Câmeras, projeção e iluminação](entregas/entrega3.md)
 - [Entrega 04 — Texturas e materiais](entregas/entrega4.md)
 - [Entrega 05 — Jogabilidade, interação e pontuação](entregas/entrega5.md)

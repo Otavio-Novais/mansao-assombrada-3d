@@ -43,21 +43,29 @@ test('nota: limites entre as letras', () => {
   assert.equal(notaFinal({ tempoRestante: 12.5, vidaPerdida: 50, perfeitas: 3, capturas: 5 }).nota, 'C');
 });
 
-test('melhorias: sucção +10 %, bateria +20 e cone +2° por nível, até 34°', () => {
+test('melhorias: sucção +15 %, bateria +20 e cone +2° por nível, até 34°', () => {
   const e0 = efeitosMelhorias({ succao: 0, bateria: 0, cone: 0 });
   assert.equal(e0.fatorSuccao, 1);
   assert.equal(e0.bateriaMax, REGRAS.BATERIA_MAX);
   assert.ok(Math.abs(e0.anguloCone - REGRAS.ANGULO_CONE) < 1e-12);
   const e3 = efeitosMelhorias({ succao: 3, bateria: 3, cone: 3 });
-  assert.ok(Math.abs(e3.fatorSuccao - 1.3) < 1e-12);
+  assert.ok(Math.abs(e3.fatorSuccao - 1.45) < 1e-12);
   assert.equal(e3.bateriaMax, REGRAS.BATERIA_MAX + 60);
   assert.ok(Math.abs(e3.anguloCone - MELHORIAS.cone.maximo) < 1e-12);
   assert.equal(MELHORIAS.cone.precos.length, 3);   // 28° + 3 × 2° = 34°
 });
 
-test('nota sem cronômetro (Noite): vida e perfeitas valem 100', () => {
+test('nota sem cronômetro (Noite): orçamento de 4 alas para vida e perfeitas valem 100', () => {
   assert.deepEqual(notaFinal({ tempoRestante: null, vidaPerdida: 0, perfeitas: 10, capturas: 10 }), { nota: 'S', pontos: 100 });
-  assert.equal(notaFinal({ tempoRestante: null, vidaPerdida: REGRAS.VIDA_MAX / 2, perfeitas: 5, capturas: 10 }).pontos, 50);
+  assert.equal(notaFinal({ tempoRestante: null, vidaPerdida: REGRAS.VIDA_MAX * 2, perfeitas: 5, capturas: 10 }).pontos, 50);
+  // perder 40 HP em 10 salas com 100 % de perfeitas ainda garante S (95 pts)
+  assert.deepEqual(notaFinal({ tempoRestante: null, vidaPerdida: 40, perfeitas: 10, capturas: 10 }), { nota: 'S', pontos: 95 });
+});
+
+test('placar da Noite (semTempo) omite a linha de bônus de tempo', () => {
+  const p = placarFinal({ capturas: 4, chefe: true, gemas: 2, perfeitas: 3, tempoRestante: 10, venceu: true, semTempo: true });
+  assert.equal(p.itens.some((i) => i.rotulo === 'Bônus de tempo'), false);
+  assert.equal(p.total, 400 + 300 + 150 + 100);
 });
 
 test('mouse: saltos espúrios são ignorados, movimentos normais giram', () => {

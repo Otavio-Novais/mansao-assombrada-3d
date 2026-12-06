@@ -56,6 +56,7 @@ export class Fantasma extends THREE.Group {
     this.escalaBase = chefe ? 2 : 1;
     // estado visual controlado pelo Jogo
     this.atordoado = 0;      // 0..1 (suavizado): rosto assustado, estrelas, corpo piscando
+    this.progressoExposicao = 0; // 0..1: progresso até atordoar (pulsa o ícone na borda do cone)
     this.aspirado = false;   // sendo sugado: corpo deforma, braços se debatem
     this.corpoVisivel = true;
 
@@ -278,5 +279,13 @@ export class Fantasma extends THREE.Group {
     this.estrelas.visible = this.corpoVisivel && a > 0.05;
     this.estrelas.rotation.y += dt * 5;
     this.estrelas.scale.setScalar(Math.max(a, 0.01));
+
+    // ícone sobre a cabeça: pulsa e cresce conforme a exposição à luz (feedback na borda do cone)
+    const exp = Math.min(1, Math.max(0, this.progressoExposicao));
+    const pulsoIcone = exp > 0.02 ? 1 + exp * 0.42 + Math.sin(t * 24) * 0.08 * exp : 1;
+    this.icone.scale.setScalar(0.32 * pulsoIcone);
+    if (a > 0.2) this.icone.material.color.setHex(0xffe45c);
+    else if (exp > 0.02) this.icone.material.color.lerpColors(this.cor, BRANCO_QUENTE, exp * 0.7);
+    else this.icone.material.color.copy(this.cor);
   }
 }

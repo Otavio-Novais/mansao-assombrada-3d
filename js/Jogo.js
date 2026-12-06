@@ -52,11 +52,34 @@ function geometriaSeta() {
 
 // recorde de cada modo: Desafio rápido (60 s) e Noite
 const CHAVE_RECORDE = { desafio: 'mansao_recorde', noite: 'mansao_recorde_noite' };
+const CHAVE_DICAS = 'mansao_dicas';
+const CHAVE_DICAS_CTX = 'mansao_dicas_ctx';
+const MAX_DICA_CTX = 3;   // cada dica situacional para de aparecer depois de seguida N vezes
+const DICAS_PRIMEIRO = {
+  timido:   'Tímido: foge da luz — encurrale-o num canto',
+  sombra:   'Sombra: quase invisível fora da luz — siga o sussurro',
+  blindado: 'Blindado: pegue-o por trás ou esquente o escudo com a luz',
+  lencol:   'Móvel coberto: aspire o lençol na luz por 1 s para revelar prêmios',
+  bateria:  'Bateria baixa: L economiza energia · recarregue na tomada junto à entrada',
+  porta:    'Porta de saída aberta! Aproxime-se dela para seguir à próxima sala',
+};
 function lerRecorde(modo) {
   try { return Number(localStorage.getItem(CHAVE_RECORDE[modo])) || 0; } catch { return 0; }
 }
 function salvarRecorde(modo, v) {
   try { localStorage.setItem(CHAVE_RECORDE[modo], String(v)); } catch { /* sem armazenamento */ }
+}
+function lerDicasVistas() {
+  try { return new Set(JSON.parse(localStorage.getItem(CHAVE_DICAS) || '[]')); } catch { return new Set(); }
+}
+function salvarDicasVistas(s) {
+  try { localStorage.setItem(CHAVE_DICAS, JSON.stringify([...s])); } catch { /* sem armazenamento */ }
+}
+function lerDicasCtx() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_DICAS_CTX) || '{}'); } catch { return {}; }
+}
+function salvarDicasCtx(c) {
+  try { localStorage.setItem(CHAVE_DICAS_CTX, JSON.stringify(c)); } catch { /* sem armazenamento */ }
 }
 
 export class Jogo {
@@ -79,12 +102,13 @@ export class Jogo {
     this.malhasZelador = [];
     zelador.traverse((o) => { if (o.isMesh && o !== zelador.cone && o !== zelador.contorno) this.malhasZelador.push(o); });
 
-    // seta da direção de puxão (uma por fantasma; só a visibilidade muda durante o jogo)
+    // seta da direção de puxão (uma por fantasma; desenhada por cima de tudo)
     const geoSeta = geometriaSeta();
     for (const f of this.pool) {
       const seta = new THREE.Mesh(geoSeta, new THREE.MeshBasicMaterial({
-        color: f.cor, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+        color: f.cor, transparent: true, opacity: 0.85, depthTest: false, depthWrite: false, side: THREE.DoubleSide }));
       seta.name = 'Seta de puxão: ' + f.name;
+      seta.renderOrder = 10;
       seta.visible = false;
       seta.scale.setScalar(f.escalaBase);
       scene.add(seta);
@@ -97,13 +121,21 @@ export class Jogo {
     this.empurrao = new THREE.Vector3();
     this.empurraoPendente = new THREE.Vector3();   // aplicado depois da pausa de impacto
     this.dirEsquiva = new THREE.Vector3();
+    this.dirDano = { x: 0, y: 0 };  // direção do último golpe em relação ao zelador (vinheta direcional)
     this.modo = 'desafio';          // 'desafio' (60 s, no salão) ou 'noite' (sala por sala)
     this.progresso = carregarProgresso();   // moedas e melhorias da Oficina (valem na Noite)
+    this.dicasVistas = lerDicasVistas();
+    this.dicasCtx = lerDicasCtx();
+    this.dicaTemp = null;           // { texto, t } na faixa inferior, respeitando pausa
+    this.avisosAgendados = [];      // { em, texto, dur, tipo } no relógio do jogo
     this.recorde = lerRecorde('desafio');
-    this.noite = null;              // Noite em andamento: { i, rotulo }
+    this.noite = null;              // Noite em andamento: { i, inicioAla, ala, rotulo, usouCheckpoint }
     this.transicao = null;          // troca de sala em andamento: { t, destino, trocou }
+    this.reposicionarCamera = false;
+    this.fimEmMs = 0;
+    this.alvoCabo = null;
     this.sandbox = false;
-    this.tutorial = null;           // Tutorial em andamento ("Primeira noite")
+    this.tutorial = null;           // Tutorial em andamento ("Treino")
     this.congelado = false;         // Sandbox: fantasmas param de se mover (tecla F)
 
     this.#resetar();
@@ -130,12 +162,33 @@ export class Jogo {
     this.hud.dica(null);
   }
 
+  // trava de 0,8 s após fim de partida para evitar reinício acidental
+  get podeConfirmarFim() { return performance.now() - this.fimEmMs >= R.ATRASO_FIM * 1000; }
+
+  mostrarDicaUnica(chave, dur = 4.5) {
+    const texto = DICAS_PRIMEIRO[chave];
+    if (!texto || this.dicasVistas.has(chave) || this.tutorial) return;
+    this.dicasVistas.add(chave);
+    salvarDicasVistas(this.dicasVistas);
+    this.dicaTemp = { texto, t: dur };
+  }
+
+  #registrarDicaCtx(chave) {
+    const atual = this.dicasCtx[chave] ?? 0;
+    if (atual < MAX_DICA_CTX) {
+      this.dicasCtx[chave] = atual + 1;
+      salvarDicasCtx(this.dicasCtx);
+    }
+  }
+
   // Enter / clique na tela: começa, continua ou reinicia
   acaoPrincipal() {
     this.som.iniciar();
-    if (this.estado === 'menu') this.reiniciar();
-    else if (this.estado === 'vitoria' || this.estado === 'derrota') this.modo === 'noite' ? this.iniciarNoite() : this.reiniciar();
-    else if (this.estado === 'pausa') this.continuar();
+    if (this.estado === 'menu') tutorialFeito() ? this.reiniciar() : this.iniciarTutorial();
+    else if (this.estado === 'vitoria' || this.estado === 'derrota') {
+      if (!this.podeConfirmarFim) return;
+      this.modo === 'noite' ? this.iniciarNoite() : this.reiniciar();
+    } else if (this.estado === 'pausa') this.continuar();
   }
 
   // Desafio rápido: 60 s no salão
@@ -153,29 +206,39 @@ export class Jogo {
   }
 
   // ------------------------------------------------------------ noite
-  // Uma Noite: as salas de noites.js, uma por vez, sem cronômetro
-  iniciarNoite() {
+  // Uma Noite: as salas de noites.js, uma por vez, sem cronômetro.
+  // deCheckpoint = true: recomeça na primeira sala da ala atual (não grava recorde).
+  iniciarNoite(indiceSala = 0, deCheckpoint = false) {
     this.som.iniciar();
     this.sandbox = false;
     this.#sairDoTutorial();
     this.modo = 'noite';
     this.#resetar();
-    this.noite = { i: 0, rotulo: '' };
+    const info = SALAS_DA_NOITE[indiceSala] ?? SALAS_DA_NOITE[0];
+    this.noite = { i: indiceSala, inicioAla: info.inicioAla, ala: info.ala, rotulo: '', usouCheckpoint: deCheckpoint };
     // melhorias compradas na Oficina: sucção, bateria máxima e cone
     this.efeitos = efeitosMelhorias(this.progresso.niveis);
     this.bateria = this.bateriaMax = this.efeitos.bateriaMax;
     this.#aplicarCone();              // a bateria e o cone melhorado passam a valer
-    this.#irParaSala(0);
+    this.#irParaSala(indiceSala);
     this.estado = 'jogando';
     this.hud.esconderTela();
     this.som.inicio();
     this.som.tocarMusica(true);
   }
 
+  // Checkpoint: volta à primeira sala da ala atual com vida e bateria cheias
+  recomecarAla() {
+    const inicio = this.noite?.inicioAla ?? 0;
+    this.iniciarNoite(inicio, true);
+  }
+
   // monta a sala i da Noite (a anterior é descartada) e põe o zelador na porta de entrada
   #irParaSala(i) {
-    const { ala, n, total, config } = SALAS_DA_NOITE[i];
+    const { ala, inicioAla, n, total, config } = SALAS_DA_NOITE[i];
     this.noite.i = i;
+    this.noite.inicioAla = inicioAla;
+    this.noite.ala = ala;
     this.noite.rotulo = config.chefe ? config.nome : `${config.nome} ${n}/${total}`;
     this.#entrarSala(criarSala(config, this.luzes));
     this.hud.mensagem(`${ala} · ${config.nome}`, 2.4);
@@ -222,7 +285,12 @@ export class Jogo {
 
     const z = this.zelador, ini = sala.config.inicio, e = sala.entrada;
     if (ini) { z.position.set(ini.x, 0, ini.z); z.rotation.y = ini.yaw; }
-    else { z.position.copy(e.pos).addScaledVector(e.normal, R.ENTRAR_SALA); z.rotation.y = Math.atan2(e.normal.x, e.normal.z); }
+    else {
+      z.position.copy(e.pos).addScaledVector(e.normal, R.ENTRAR_SALA);
+      sala.colidir(z.position, R.RAIO_ZELADOR);
+      z.rotation.y = Math.atan2(e.normal.x, e.normal.z);
+    }
+    this.reposicionarCamera = true;
     z.velocidade = 0;
     for (const gm of this.gemas) this.scene.remove(gm.malha);
     this.gemas = [];
@@ -322,6 +390,14 @@ export class Jogo {
     this.hud.mensagem(this.congelado ? 'Fantasmas congelados' : 'Fantasmas livres', 1.2);
   }
 
+  mostrarPausa(aviso = '') {
+    const objetivo = this.tutorial ? 'Complete os passos do Treino'
+      : this.sandbox ? 'Modo livre · experimente os controles e os fantasmas'
+      : this.noite ? `Noite — ${this.noite.ala} · ${this.sala.config.nome}: capture os fantasmas e siga pela porta`
+      : `Desafio rápido — capture os 4 fantasmas e o Chefe em ${R.TEMPO_PARTIDA} s`;
+    this.hud.mostrarTela('pausa', { sandbox: this.sandbox, noite: !!this.noite, objetivo, aviso });
+  }
+
   pausar() {
     if (!this.jogando) return;
     this.estado = 'pausa';
@@ -329,7 +405,7 @@ export class Jogo {
     this.zelador.succao = false;
     this.som.aspirador(false, false);
     this.som.pausarMusica();
-    this.hud.mostrarTela('pausa', { sandbox: this.sandbox });
+    this.mostrarPausa();
   }
 
   continuar() {
@@ -362,7 +438,8 @@ export class Jogo {
   #reporFantasma(f, liberarEm) {
     const g = f.jg;
     Object.assign(g, { estado: 'oculto', t: 0, hp: f.chefe ? R.HP_CHEFE : R.HP_FANTASMA, exposicao: 0, atordoado: 0, ataque: 4, liberarEm,
-      puxando: false, trocaPuxao: 0, reacao: 0, tensao: 0, certo: false, errou: false,
+      puxando: false, trocaPuxao: 0, reacao: 0, tensao: 0, certo: false, errou: false, tempoAspirando: 0, tempoCerto: 0, ultimaTaxa: 0,
+      ultimoD: 0, ultimoCos: 0, ultimoDentro: false,
       manso: false, velInvestida: R.VEL_INVESTIDA, desviou: false, naLuz: false, vis: 1, yaw: 0, calor: 0, semEscudo: 0 });
     f.definirVisibilidade(1);
     f.aquecerEscudo(0);
@@ -376,7 +453,7 @@ export class Jogo {
     f.position.copy(g.origem);
     f.alturaBase = g.origem.y;
     f.scale.setScalar(0.001);
-    f.atordoado = 0; f.aspirado = false;
+    f.atordoado = 0; f.progressoExposicao = 0; f.aspirado = false;
     f.mostrarCorpo(false);
     if (f.luz) f.luz.intensity = 0;
     this.#brilhoQuadro(f, 0);
@@ -388,9 +465,14 @@ export class Jogo {
     this.congelado = false;
     this.noite = null;
     this.transicao = null;
+    this.alvoCabo = null;
+    this.dicaTemp = null;
+    this.avisosAgendados = [];
+    this.hud.limparMensagens?.();
     this.hud.escurecer(0);
     this.recorde = lerRecorde(this.modo);
-    this.tempoRestante = R.TEMPO_PARTIDA + (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0);
+    this.tempoTotal = R.TEMPO_PARTIDA + (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0);
+    this.tempoRestante = this.tempoTotal;
     this.relogio = 0;                 // s desde o início da partida
     this.vida = R.VIDA_MAX;
     this.vidaPerdida = 0;             // soma do dano levado (as curas não descontam; usado na nota)
@@ -407,8 +489,8 @@ export class Jogo {
     this.avisouBlindado = false;      // dica do escudo (1ª luz de frente) e aviso de escudo caído
     this.avisouEscudo = false;
     this.perfeitas = 0;
-    this.desvios = 0;
-    this.fps = { soma: 0, n: 0, min: Infinity };   // desempenho da partida (amostras de 0,5 s)                 // investidas do Chefe terminadas com uma esquiva no meio
+    this.desvios = 0;                 // investidas do Chefe terminadas com uma esquiva no meio
+    this.fps = { soma: 0, n: 0, min: Infinity };   // desempenho da partida (amostras de 0,5 s)
     this.chefeCapturado = false;
     this.chefeEm = Infinity;          // relógio em que o Chefe desperta
     this.fimEm = Infinity;            // relógio em que a vitória é declarada (após a animação)
@@ -418,6 +500,7 @@ export class Jogo {
     this.recargaEsquiva = 0;
     this.tremor = 0;                  // tremor de câmera (0..1)
     this.flashDano = 0;               // vinheta vermelha (0..1)
+    this.dirDano = { x: 0, y: 0 };
     this.alvo = null;                 // fantasma sendo aspirado (para o HUD)
     this.ultimoTique = Infinity;
     this.empurrao.set(0, 0, 0);
@@ -443,27 +526,38 @@ export class Jogo {
     const { soma, n, min } = this.fps;
     if (n) console.log(`Desempenho da partida: média ${(soma / n).toFixed(1)} fps · mínimo ${min.toFixed(1)} fps (${n} amostras de 0,5 s)`);
     this.estado = venceu ? 'vitoria' : 'derrota';
+    this.fimEmMs = performance.now();
     this.zelador.succao = false;
     this.alvo = null;
+    this.alvoCabo = null;
+    this.dicaTemp = null;
+    this.hud.dica(null);
     this.som.aspirador(false, false);
     for (const f of this.todos) f.aspirado = false;
     const noite = this.modo === 'noite';
+    const tempoSemAssistido = Math.max(0, this.tempoRestante - (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0));
     const placar = placarFinal({
       capturas: this.capturas, chefe: this.chefeCapturado, gemas: this.gemasColetadas, perfeitas: this.perfeitas,
-      tempoRestante: noite ? 0 : this.tempoRestante, venceu,
+      tempoRestante: noite ? 0 : tempoSemAssistido, venceu, semTempo: noite,
     });
     this.pontos = placar.total;
-    const novoRecorde = placar.total > this.recorde;
+    const usouCheckpoint = !!(noite && this.noite?.usouCheckpoint);
+    const novoRecorde = !usouCheckpoint && placar.total > this.recorde;
     if (novoRecorde) { this.recorde = placar.total; salvarRecorde(this.modo, placar.total); }
     this.som.pausarMusica();
     venceu ? this.som.vitoria() : this.som.derrota();
     const nota = venceu ? notaFinal({
-      tempoRestante: noite ? null : this.tempoRestante - (this.opcoes.assistido ? R.TEMPO_EXTRA_ASSISTIDO : 0),
+      tempoRestante: noite ? null : tempoSemAssistido,
       vidaPerdida: this.vidaPerdida, perfeitas: this.perfeitas,
       capturas: this.capturas + (this.chefeCapturado ? 1 : 0),
     }) : null;
-    this.hud.mostrarTela(this.estado, { placar, motivo, recorde: this.recorde, novoRecorde, nota,
-      moedas: noite ? { noite: this.moedas, total: this.progresso.moedas } : null });
+    this.hud.mostrarTela(this.estado, {
+      placar, motivo, recorde: this.recorde, novoRecorde, nota, usouCheckpoint,
+      modo: this.modo,
+      podeRecomecarAla: noite && !venceu,
+      nomeAla: this.noite?.ala ?? '',
+      moedas: noite ? { noite: this.moedas, total: this.progresso.moedas } : null,
+    });
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
@@ -473,6 +567,7 @@ export class Jogo {
     if (this.parado) return;                        // tudo congelado
 
     if (!this.jogando) {                            // menu / fim: só animações ociosas
+      this.hud.atualizarTemporizadores?.(dt);
       this.zelador.succao = false;
       this.zelador.velocidade = damp(this.zelador.velocidade, 0, 10, dt);
       for (const f of this.todos) if (f.corpoVisivel) f.atualizar(dt, t);
@@ -490,9 +585,17 @@ export class Jogo {
       return;
     }
 
-    if (this.transicao) { this.#atualizarTransicao(dt); this.hud.atualizar(this); return; }
+    if (this.transicao) { this.#atualizarTransicao(dt); this.hud.atualizarTemporizadores?.(dt); this.hud.atualizar(this); return; }
 
     this.relogio += dt;
+    this.hud.atualizarTemporizadores?.(dt);
+    // dispara avisos agendados no relógio do jogo (respeitam a pausa)
+    for (let i = this.avisosAgendados.length - 1; i >= 0; i--) {
+      if (this.relogio >= this.avisosAgendados[i].em) {
+        const av = this.avisosAgendados.splice(i, 1)[0];
+        this.hud.mensagem(av.texto, av.dur, av.tipo);
+      }
+    }
     if (!this.chefeCapturado && !this.treino && !this.noite) this.tempoRestante -= dt;
     this.invulneravel = Math.max(0, this.invulneravel - dt);
     this.tremor = Math.max(0, this.tremor - dt * 2.2);
@@ -503,9 +606,10 @@ export class Jogo {
     if (entrada.lanterna) this.alternarLanterna();
     this.#atualizarBateria(dt);
 
-    // fantasmas
+    // fantasmas: escolhe no máximo 1 alvo para o cabo de guerra (o mais centralizado no cone)
     this.alvo = null;
     this.puxandoContra = false;
+    this.#escolherAlvoCabo(entrada);
     for (const f of this.todos) this.#atualizarFantasma(f, dt, t, entrada);
     this.#separarFantasmas();
     if (this.relogio >= this.chefeEm) { this.chefeEm = Infinity; this.#despertarChefe(); }
@@ -523,6 +627,7 @@ export class Jogo {
     this.zelador.mostrarVida(this.vida / R.VIDA_MAX);
     this.zelador.mostrarBateria(this.noite ? this.bateria / this.bateriaMax : null);
     this.tutorial?.atualizar(dt);
+    this.#atualizarDica(dt, entrada);
 
     // invulnerabilidade: o zelador pisca 8 vezes por segundo ou, com "Reduzir piscadas",
     // fica com um contorno fixo semitransparente
@@ -557,9 +662,60 @@ export class Jogo {
     this.zelador.lanternaAcesa = this.lanternaAcesa;
   }
 
+  // Escolhe no máximo 1 fantasma para o cabo de guerra (o mais centralizado no cone)
+  #escolherAlvoCabo(entrada) {
+    const z = this.zelador;
+    let melhor = null, melhorCos = -Infinity, anteriorValido = false;
+    for (const f of this.todos) {
+      const g = f.jg;
+      if (!ATIVOS.has(g.estado)) { g.ultimoD = Infinity; g.ultimoCos = -1; g.ultimoDentro = false; continue; }
+      const mira = analisarMira(z.position.x, z.position.z, z.rotation.y, f.position.x, f.position.z);
+      g.ultimoD = mira.d; g.ultimoCos = mira.cos; g.ultimoDentro = mira.dentro;
+      const elegivel = entrada.succao && g.atordoado > 0 && z.spot.visible && this.lanternaAcesa
+        && mira.dentro && g.estado !== 'investida' && !(f.chefe && g.invulFase > 0);
+      if (!elegivel) continue;
+      if (f === this.alvoCabo) anteriorValido = true;
+      if (mira.cos > melhorCos) { melhorCos = mira.cos; melhor = f; }
+    }
+    if (!entrada.succao) this.alvoCabo = null;
+    else if (!anteriorValido) this.alvoCabo = melhor;
+  }
+
+  // Faixa de dica contextual (H7): 1 linha no rodapé que se adapta a teclado ou controle
+  #atualizarDica(dt, entrada) {
+    if (this.tutorial) return;   // tutorial controla a própria frase
+    if (this.dicaTemp) {
+      this.dicaTemp.t -= dt;
+      if (this.dicaTemp.t > 0) { this.hud.dica(this.dicaTemp.texto); return; }
+      this.dicaTemp = null;
+    }
+    const pad = !!entrada.temControle;
+    const k = (tec, btn) => `<kbd>${pad ? btn : tec}</kbd>`;
+    const ctx = this.dicasCtx;
+    let html = null;
+    if (this.chefe.jg.estado === 'preparando' && (ctx.esquivar ?? 0) < MAX_DICA_CTX) {
+      html = `${k('Shift', 'A')} desvia da investida do Chefe`;
+    } else if (this.alvo) {
+      if ((ctx.puxar ?? 0) < MAX_DICA_CTX) {
+        html = `segure ${k('Espaço', 'RT')} aspirando · ande para onde a seta aponta ${k('W A S D', 'LS')}`;
+      }
+      if (this.puxandoContra && !this._contouPuxar) { this._contouPuxar = true; this.#registrarDicaCtx('puxar'); }
+    } else {
+      this._contouPuxar = false;
+      const atordoadoNoCone = this.todos.some((f) => ATIVOS.has(f.jg.estado) && f.jg.atordoado > 0 && f.jg.ultimoDentro && this.lanternaAcesa);
+      if (atordoadoNoCone && (ctx.aspirar ?? 0) < MAX_DICA_CTX) {
+        html = `fantasma atordoado · segure ${k('Espaço', 'RT')} ou clique para aspirar`;
+      } else if (this.noite && this.lanternaAcesa && this.bateria / this.bateriaMax < 0.3 && (ctx.lanterna ?? 0) < MAX_DICA_CTX) {
+        html = `${k('L', 'Y')} economiza bateria · recarregue na tomada ao lado da entrada`;
+      }
+    }
+    this.hud.dicaHtml ? this.hud.dicaHtml(html) : this.hud.dica(html);
+  }
+
   alternarLanterna() {
     this.lanternaAcesa = !this.lanternaAcesa;
-    this.som.tique();
+    if (!this.lanternaAcesa && this.noite && this.bateria / this.bateriaMax < 0.3) this.#registrarDicaCtx('lanterna');
+    this.som.cliqueLanterna();
     this.#aplicarCone();
   }
 
@@ -567,15 +723,18 @@ export class Jogo {
   #atualizarBateria(dt) {
     const z = this.zelador;
     this.carregando = false;
+    const batBaixa = !!this.noite && this.bateria / this.bateriaMax < 0.3;
     for (const t of this.sala.tomadas) {
       const perto = z.position.distanceTo(t.pos) < R.DIST_TOMADA && z.velocidade < R.VEL_PARADO;
-      t.indicador.color.setHex(perto ? 0x7cff9e : 0x5a1010);
+      if (t.definirEstado) t.definirEstado(perto, batBaixa);
+      else t.indicador.color.setHex(perto ? 0x7cff9e : 0xffc845);
       this.carregando ||= perto;
     }
     if (!this.noite) return;
     if (this.lanternaAcesa) this.bateria -= R.GASTO_LANTERNA * dt;
     if (this.carregando) this.bateria += R.RECARGA_TOMADA * dt;
     this.bateria = clamp(this.bateria, 0, this.bateriaMax);
+    if (this.bateria / this.bateriaMax < 0.3) this.mostrarDicaUnica('bateria', 5);
     if ((this.bateria <= 0) !== this.luzFraca) {
       this.#aplicarCone();
       if (this.luzFraca) this.hud.mensagem('Bateria esgotada! Procure uma tomada ou gemas', 2.2, 'chefe');
@@ -588,6 +747,7 @@ export class Jogo {
     if (e.esquivar && this.recargaEsquiva <= 0) {
       this.esquiva = R.DURACAO_ESQUIVA;
       this.recargaEsquiva = R.RECARGA_ESQUIVA;
+      if (['preparando', 'investida'].includes(this.chefe.jg.estado)) this.#registrarDicaCtx('esquivar');
       // esquiva na direção do movimento; parado, recua (para trás)
       if (e.dir.lengthSq() > 0) this.dirEsquiva.copy(e.dir);
       else this.dirEsquiva.set(-Math.sin(z.rotation.y), 0, -Math.cos(z.rotation.y));
@@ -624,6 +784,10 @@ export class Jogo {
     this.hitstop = R.QUADROS_IMPACTO;
     this.tremor = 1;
     this.flashDano = this.opcoes.reduzirPiscadas ? R.FLASH_DANO_REDUZIDO : 1;
+    // direção do golpe em relação à câmera/zelador (+x = direita, +y = frente/topo)
+    const yaw = this.zelador.rotation.y;
+    this.dirDano.x = ux * (-Math.cos(yaw)) + uz * Math.sin(yaw);
+    this.dirDano.y = ux * Math.sin(yaw) + uz * Math.cos(yaw);
     g.estado = 'recuando'; g.t = 0;
     this.som.dano();
     this.hud.mensagem(this.sandbox ? `Acertou! (−${dano} fora do Sandbox)` : `−${dano} de vida!`, 1, 'dano');
@@ -635,6 +799,10 @@ export class Jogo {
     g.estado = 'surgindo'; g.t = 0;
     f.mostrarCorpo(true);
     this.som.surgir(f.chefe);
+    if (!f.chefe) {
+      this.mostrarDicaUnica(f.tipo, 5.0);
+      this.hud.evento?.(`${f.name.replace('Fantasma ', '')} saiu do quadro`);
+    }
   }
 
   #despertarChefe() {
@@ -648,9 +816,11 @@ export class Jogo {
     g.estado = 'capturado'; g.t = 0;
     g.posCaptura = f.position.clone();
     f.aspirado = false;
+    f.progressoExposicao = 0;
     g.seta.visible = false;
+    if (this.alvoCabo === f) this.alvoCabo = null;
     this.som.captura();
-    const perfeita = !g.errou;
+    const perfeita = !g.errou && g.tempoAspirando > 0 && g.tempoCerto >= R.FRACAO_PERFEITA * g.tempoAspirando;
     const extra = perfeita ? ` · Captura perfeita! +${R.PONTOS_PERFEITA}` : '';
     if (perfeita) { this.perfeitas++; this.pontos += R.PONTOS_PERFEITA; }
     if (f.chefe) {
@@ -663,15 +833,18 @@ export class Jogo {
       this.capturas++;
       this.pontos += R.PONTOS_FANTASMA;
       this.#criarGema(f);
-      this.hud.mensagem(`${f.name} capturado! +${R.PONTOS_FANTASMA}${extra}`, 1.8, 'pontos');
+      const nomeCurto = f.name.replace('Fantasma ', '');
+      this.hud.evento?.(`${nomeCurto} capturado +${R.PONTOS_FANTASMA}${perfeita ? ` ★+${R.PONTOS_PERFEITA}` : ''}`, 'pontos');
+      if (perfeita) this.hud.mensagem(`Captura perfeita! +${R.PONTOS_PERFEITA}`, 1.2, 'pontos');
       const salaLimpa = this.ativos.every((x) => x.jg.estado === 'capturado' || x.jg.estado === 'contido');
       if (this.tutorial || !salaLimpa) { /* ainda há fantasmas na sala */ }
       else if (this.sala.config.chefe && this.chefe.jg.estado === 'oculto') {
         this.chefeEm = this.relogio + R.ATRASO_CHEFE;
-        setTimeout(() => this.jogando && this.hud.mensagem('Algo desperta no centro do salão...', 1.6), 500);
+        this.avisosAgendados.push({ em: this.relogio + 0.5, texto: 'Algo desperta no centro do salão...', dur: 1.6, tipo: '' });
       } else if (this.sala.saida && !this.sala.saidaAberta) {
         this.sala.abrirSaida();
-        setTimeout(() => this.jogando && this.hud.mensagem('A porta se abriu! Siga para a próxima sala', 2.2), 600);
+        this.mostrarDicaUnica('porta', 5.0);
+        this.avisosAgendados.push({ em: this.relogio + 0.6, texto: 'A porta se abriu! Siga para a próxima sala', dur: 2.2, tipo: 'pontos' });
       }
     }
   }
@@ -745,7 +918,7 @@ export class Jogo {
         return;
 
       case 'surgindo': {   // sai da tela do quadro (ou do chão, no caso do Chefe) crescendo
-        const dur = f.chefe ? 2.0 : 1.3;
+        const dur = f.chefe ? (g.fase === 'C' ? 1.0 : 2.0) : 1.3;
         const k = Math.min(g.t / dur, 1), s = smoothstep(k, 0, 1);
         f.atualizar(dt, t);
         f.position.lerpVectors(g.origem, g.saida, s);
@@ -825,10 +998,12 @@ export class Jogo {
       f.aquecerEscudo(g.semEscudo > 0 ? -1 : g.calor / tipo.tempoEscudo, t);
     }
     const naLuz = luzNoAlvo && porTras;
+    const tempoAtordoar = tipo.tempoAtordoar ?? R.TEMPO_PARA_ATORDOAR;
     g.exposicao = naLuz ? g.exposicao + dt : Math.max(0, g.exposicao - dt * 2);
-    if (g.exposicao >= (tipo.tempoAtordoar ?? R.TEMPO_PARA_ATORDOAR)) {
+    if (g.exposicao >= tempoAtordoar) {
       if (g.atordoado <= 0) {
         this.som.atordoar();
+        this.hud.evento?.(`${f.name.replace('Fantasma ', '')} atordoado`, 'pontos');
         if (g.estado === 'preparando') { g.estado = 'cacando'; g.ataque = 2.5; }   // a luz cancela a investida
       }
       g.atordoado = R.DURACAO_ATORDOADO;
@@ -836,9 +1011,11 @@ export class Jogo {
       g.atordoado = Math.max(0, g.atordoado - dt);
     }
     const atordoado = g.atordoado > 0;
-    const aspirado = atordoado && luzNoAlvo && e.succao;   // aspirar não exige as costas
+    if (!this.alvoCabo && atordoado && luzNoAlvo && e.succao) this.alvoCabo = f;
+    const aspirado = f === this.alvoCabo && atordoado && luzNoAlvo && e.succao;   // só 1 fantasma entra no cabo de guerra
     f.aspirado = aspirado;
     f.atordoado = damp(f.atordoado, atordoado ? 1 : 0, 8, dt);
+    f.progressoExposicao = atordoado ? 1 : Math.min(1, g.exposicao / tempoAtordoar);
 
     // vetor unitário zelador → fantasma (plano XZ)
     const dx = f.position.x - z.position.x, dz = f.position.z - z.position.z;
@@ -853,8 +1030,8 @@ export class Jogo {
       if (!this.congelado && !g.manso) this.#mover(f, g, dt, t, ux, uz, d);
     }
 
-    // altura: desce para a altura do zelador ao se aproximar
-    const perto = f.chefe ? 2.0 : 1.25, longe = f.chefe ? 2.8 : 2.2;
+    // altura: desce para a altura do zelador ao se aproximar (1,6 m para não ficar encoberto pelo zelador)
+    const perto = f.chefe ? 2.0 : 1.6, longe = f.chefe ? 2.8 : 2.2;
     const alvoY = g.estado === 'recuando' ? longe : lerp(perto, longe, smoothstep(d, 1.5, 5));
     f.alturaBase = damp(f.alturaBase, alvoY, 3, dt);
     const L = this.sala.limites, m = R.MARGEM_FANTASMA + (f.chefe ? 0.6 : 0);
@@ -897,6 +1074,7 @@ export class Jogo {
       const ang = Math.atan2(ux, uz) + (Math.random() - 0.5) * Math.PI;
       p.set(Math.sin(ang), 0, Math.cos(ang));
       g.puxando = true; g.trocaPuxao = sortear(R.PUXAO_TROCA); g.tensao = 0; g.certo = false;
+      this.#registrarDicaCtx('aspirar');
     }
     g.trocaPuxao -= dt;
     if (g.trocaPuxao <= 0) {
@@ -922,20 +1100,30 @@ export class Jogo {
       g.errou = true;
     }
     g.certo = certo;
+    g.tempoAspirando += dt;
+    if (certo) g.tempoCerto += dt;
     g.tensao = certo ? Math.min(1, g.tensao + R.SUBIDA_TENSAO * dt) : Math.max(0, g.tensao - R.QUEDA_TENSAO * dt);
     if (taxa > 0) taxa *= this.efeitos.fatorSuccao;   // melhoria da sucção (Noite)
+    g.ultimaTaxa = taxa;
     g.hp = Math.min(g.hpMax, g.hp - taxa * dt);
     if (f.chefe && this.#checarFase(f, g)) return false;
     if (!this.alvo || g.hp / g.hpMax < this.alvo.jg.hp / this.alvo.jg.hpMax) this.alvo = f;
 
-    // o fantasma foge na direção do puxão; o zelador só se move pelo jogador
+    // o fantasma foge na direção do puxão; coleira mantém a distância dentro do alcance da lanterna
     f.position.addScaledVector(p, (f.chefe ? R.FUGA_CHEFE : R.FUGA) * dt);
+    const zp = this.zelador.position;
+    const cx = f.position.x - zp.x, cz = f.position.z - zp.z, dist = Math.hypot(cx, cz);
+    const dMin = R.DIST_MIN + R.COLEIRA_MARGEM_MIN, dMax = R.DIST_MAX - R.COLEIRA_MARGEM_MAX;
+    if (dist > 1e-6 && (dist > dMax || dist < dMin)) {
+      const k = clamp(dist, dMin, dMax) / dist;
+      f.position.x = zp.x + cx * k;
+      f.position.z = zp.z + cz * k;
+    }
 
-    // seta no chão à frente dos pés do zelador, apontando para onde ele deve ir
-    // (contra o puxão); verde quando o jogador a segue
+    // seta no chão entre o zelador e o fantasma (sempre à frente da câmera), apontando contra o puxão
     const seta = g.seta, z = this.zelador.position;
     seta.visible = true;
-    seta.position.set(z.x - p.x * R.DIST_SETA_PUXAO, 0.04, z.z - p.z * R.DIST_SETA_PUXAO);
+    seta.position.set(z.x + ux * R.DIST_SETA_PUXAO, 0.04, z.z + uz * R.DIST_SETA_PUXAO);
     seta.rotation.y = Math.atan2(-p.x, -p.z);
     seta.material.color.copy(certo ? COR_PUXAO_CERTO : f.cor);
     seta.scale.setScalar(1 + 0.35 * g.tensao);
@@ -956,7 +1144,8 @@ export class Jogo {
           f.position.z += uz * v * dt;
           break;
         }
-        // persegue o zelador (−u) com uma leve ondulação lateral
+        // persegue o zelador (−u) com uma leve ondulação lateral.
+        // O bônus de velocidade no escuro (+25 %) aplica-se intencionalmente também ao Chefe nas fases B e C.
         const v = (f.chefe ? R.VEL_CHEFE : R.VEL_FANTASMA) * (this.#noEscuro(f) ? R.FATOR_ESCURO : 1), lat = Math.sin(t * 1.7 + f.semente * 3) * 0.45;
         f.position.x += (-ux - uz * lat) * v * dt;
         f.position.z += (-uz + ux * lat) * v * dt;
@@ -1040,6 +1229,7 @@ export class Jogo {
     for (const a of sala.aspiraveis) {
       if (a.removido) continue;
       const mira = analisarMira(z.position.x, z.position.z, z.rotation.y, a.position.x, a.position.z);
+      if (this.lanternaAcesa && mira.dentro) this.mostrarDicaUnica('lencol', 4.5);
       if (sugando && mira.dentro) { a.progresso += dt; this.particulas.emitir(a, dt, 60); }
       else a.progresso = Math.max(0, a.progresso - dt * 2);
       sala.sacudir(a, a.progresso / R.TEMPO_LENCOL);
@@ -1052,7 +1242,7 @@ export class Jogo {
         const r = Math.random();
         if (r < R.CHANCE_GEMA_LENCOL) this.#criarGema({ position: a.position, cor: COR_GEMA_LENCOL }, false, queda);
         else if (this.noite && r < R.CHANCE_GEMA_LENCOL + R.CHANCE_MOEDA_LENCOL) this.#criarGema({ position: a.position }, true, queda);
-        this.hud.mensagem(`${a.nome} arrancado!`, 1.2);
+        this.hud.evento?.(`${a.nome} arrancado!`);
       }
     }
 
@@ -1079,16 +1269,16 @@ export class Jogo {
       if (this.luzesApagadas) { this.hud.mensagem('O Chefe cortou a energia!', 1.6, 'chefe'); continue; }
       i.obj.userData.acionar();
       this.#restaurarLuzes();
-      this.som.tique();
-      this.hud.mensagem('Luzes religadas', 1.2);
+      this.som.cliqueInterruptor();
+      this.hud.evento?.('Luzes religadas', 'pontos');
     }
   }
 
-  // Escuro: lustre apagado (ou ausente) e nenhuma arandela acesa a RAIO_ESCURO do fantasma
+  // Escuro: regra independente do orçamento de renderização (usa l.usada && l.ligada, não l.nivel)
   #noEscuro(f) {
     const L = this.luzes.lustre;
-    if (L.usada && L.nivel > 0.5) return false;
-    return !this.luzes.velas.some((l) => l.nivel > 0.5
+    if (L.usada && L.ligada) return false;
+    return !this.luzes.velas.some((l) => l.usada && l.ligada
       && l.luz.getWorldPosition(_vela) && Math.hypot(_vela.x - f.position.x, _vela.z - f.position.z) < R.RAIO_ESCURO);
   }
 
@@ -1119,7 +1309,7 @@ export class Jogo {
           this.moedas++;
           ganharMoeda(this.progresso);   // guardada na hora: vale mesmo se a noite acabar mal
           this.som.gema();
-          this.hud.mensagem(`Moeda! (${this.moedas} nesta noite)`, 1.4, 'pontos');
+          this.hud.evento?.(`+1 moeda (${this.moedas} na noite)`, 'pontos');
           continue;
         }
         this.gemasColetadas++;
@@ -1127,7 +1317,7 @@ export class Jogo {
         this.vida = Math.min(R.VIDA_MAX, this.vida + R.CURA_GEMA);
         if (this.noite) this.bateria = Math.min(this.bateriaMax, this.bateria + R.RECARGA_GEMA);
         this.som.gema();
-        this.hud.mensagem(`Gema! +${R.PONTOS_GEMA} pontos · +${R.CURA_GEMA} vida${this.noite ? ` · +${R.RECARGA_GEMA} bateria` : ''}`, 1.4, 'pontos');
+        this.hud.evento?.(`+${R.PONTOS_GEMA} gema · +${R.CURA_GEMA} vida${this.noite ? ` · +${R.RECARGA_GEMA} bat.` : ''}`, 'pontos');
       }
     }
   }
